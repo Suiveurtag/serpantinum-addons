@@ -100,6 +100,20 @@ Item {
     }
     Component.onCompleted: { applyNow(); primed = !!Tokens.data; }
 
+    // The shell's Christmas decorations, as on its own usage cards.
+    Loader {
+        anchors.fill: parent
+        z: 10
+        active: Festive.decorations
+        source: active ? "../widgets/faces/usage/UsageCardChristmasDecor.qml" : ""
+        onLoaded: {
+            item.mode = "card";
+            item.running = Qt.binding(() => root.visible);
+            item.cardRadius = Qt.binding(() => ThemeBackend.borderRadius);
+            item.compact = Qt.binding(() => !root.roomy);
+        }
+    }
+
     Rectangle {
         id: card
         anchors.fill: parent
@@ -193,6 +207,7 @@ Item {
                 Item {
                     Layout.preferredWidth: Scaler.s(10)
                     Layout.preferredHeight: Scaler.s(10)
+                    Layout.rightMargin: Festive.decorations ? Scaler.s(18) : 0     // clear of the holly
                     Rectangle {
                         id: halo
                         visible: Tokens.active

@@ -14,6 +14,7 @@ Item {
     readonly property var size: clip && clip.w && clip.h ? { w: clip.w, h: clip.h } : Clawd.manifest ? Clawd.manifest.frame : null  // specials have their own canvas
     readonly property var clip: Clawd.manifest && Clawd.manifest.animations[animation] || null
     readonly property int frames: clip ? Math.max(1, clip.frames) : 1
+    readonly property int displayFrame: reverse ? frames - 1 - Math.min(frame, frames - 1) : Math.min(frame, frames - 1)
     property bool done: false
     signal finished()
 
@@ -33,7 +34,7 @@ Item {
         anchors.fill: parent
         visible: !!sprite.clip
         source: sprite.clip ? Qt.resolvedUrl("sprites/" + sprite.clip.file) : ""
-        sourceClipRect: sprite.size ? Qt.rect((sprite.reverse ? sprite.frames - 1 - Math.min(sprite.frame, sprite.frames - 1) : Math.min(sprite.frame, sprite.frames - 1)) * sprite.size.w, 0, sprite.size.w, sprite.size.h) : Qt.rect(0, 0, 0, 0)
+        sourceClipRect: sprite.size ? Qt.rect(sprite.displayFrame * sprite.size.w, 0, sprite.size.w, sprite.size.h) : Qt.rect(0, 0, 0, 0)
         smooth: false
         mipmap: false
         transform: Scale { origin.x: sprite.width / 2; xScale: sprite.mirrored ? -1 : 1 }

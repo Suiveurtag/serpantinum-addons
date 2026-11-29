@@ -97,11 +97,15 @@ SnowHushSurface {
 
 
 def transformations(qs):
-    return {
+    paths = {
         qs/'widgets/Widget.qml': widget,
         qs/'dock/DockWindow.qml': dock,
         qs/'Main.qml': panel,
         qs/'calendar/Dashboard.qml': dashboard,
-        qs/'bar/TopBar.qml': lambda text: bar(text, False),
-        qs/'bar/SideBar.qml': lambda text: bar(text, True),
     }
+    # The 2.6 bar no longer has dedicated TopBar/SideBar wrappers.
+    for name, transform in (('TopBar.qml', lambda text: bar(text, False)),
+                            ('SideBar.qml', lambda text: bar(text, True))):
+        path = qs/'bar'/name
+        if path.is_file(): paths[path] = transform
+    return paths

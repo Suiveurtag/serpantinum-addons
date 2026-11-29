@@ -62,6 +62,19 @@ Item {
         Behavior on x { NumberAnimation { duration: 800; easing.type: Easing.OutQuint } }
     }
 
+    Loader {
+        anchors.fill: parent
+        z: 2
+        enabled: false
+        active: root.isFaceVisible && typeof Christmas !== "undefined" && Christmas.present
+        source: active ? "../christmas/ChristmasGarland.qml" : ""
+        onLoaded: {
+            item.cornerRadius = Qt.binding(() => root.module && root.module.radius !== undefined ? root.module.radius : 0)
+            item.edge = Qt.binding(() => root.isVertical ? "left" : "top")
+            item.seed = 53
+        }
+    }
+
     // Hover outline (Addons → General → Animated bar outlines).
     AddonButtonEffect {
         anchors.fill: parent

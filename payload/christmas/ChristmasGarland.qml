@@ -10,7 +10,7 @@ Item {
     property string edge: "top"
     property real seed: 0
     readonly property bool vertical: edge === "left" || edge === "right"
-    readonly property real unit: Scaler.s(1)
+    property real unit: Scaler.s(1)
     readonly property real inset: Math.max(unit * 4, cornerRadius * 0.7)
 
     ChristmasLights {

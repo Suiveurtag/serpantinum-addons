@@ -261,7 +261,7 @@ def patch_system(text):
                                 parent: actionCapsule
                                 anchors.fill: parent; z: 6
                                 cornerRadius: actionCapsule.radius
-                                engaged: root.visible && !actionCapsule.isDisabled && actionMa.containsMouse
+                                engaged: root.visible && actionCapsule.enabled && actionCapsule.isHoveredOrHighlighted
                                 charge: actionCapsule.fillLevel
                             }
 '''))
@@ -286,8 +286,8 @@ def patch_user_face(text):
     return insert(text, '                        id: actionCapsule\n', ('power control', '''                        property Item seasonalEnergy: ControlEffects {
                             parent: actionCapsule
                             anchors.fill: parent; z: 6
-                            cornerRadius: actionCapsule.radius
-                            engaged: actionMa.containsMouse
+                            cornerRadius: actionCapsule.effectiveRadius
+                            engaged: actionCapsule.isHoveredOrHighlighted
                             charge: actionCapsule.fillLevel
                         }
 '''))

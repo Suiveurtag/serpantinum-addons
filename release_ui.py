@@ -84,6 +84,8 @@ def patch_about(text):
     ])
     text = _insert(text, 'about uninstall', footer_anchor, uninstall, False, 'About GitHub footer')
     github_anchor = '                    onTriggered: Quickshell.execDetached(["xdg-open", "https://github.com/ilyamiro/serpantinum"])\n                }\n'
+    if github_anchor not in text:
+        github_anchor = '                    onTriggered: AppMatcher.execDetached(["xdg-open", "https://github.com/ilyamiro/serpantinum"])\n                }\n'
     github = _block('                ', 'about github fork', [
         'ClickButton {',
         '    Layout.preferredWidth: rootObj.s(260)',

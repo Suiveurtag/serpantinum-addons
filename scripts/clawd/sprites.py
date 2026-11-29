@@ -33,6 +33,7 @@ and their own canvas: the manifest entry has w/h, and its grip = [anchor x, his 
 Usage: sprites.py [--check]  (--check exits 1 when payload/clawd/sprites differs from the frames)"""
 import io
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -172,6 +173,21 @@ def png(blocks, w=W, h=H, palette=PALETTE):
     return buf.getvalue()
 
 
+def hat_anchors(blocks):
+    anchors = []
+    for rows in blocks:
+        # The top of the head is the first broad run of body pixels, above the eyes.
+        anchor = None
+        for y, row in enumerate(rows):
+            runs = list(re.finditer(r'#{7,}', row))
+            if runs:
+                crown = max(runs, key=lambda run: len(run[0]))
+                anchor = [(crown.start() + crown.end()) / 2, y]
+                break
+        anchors.append(anchor)
+    return anchors
+
+
 def hand():
     """Cut the hand out of the gif's near-black background: flood from the borders, then drop the dark specks it leaves."""
     gif = Image.open(HAND)
@@ -225,12 +241,16 @@ def build():
         blocks = frames(name, palette=palette)
         files[f'{name}.png'] = png(blocks, palette=palette)
         manifest['animations'][name] = {'file': f'{name}.png', 'frames': len(blocks), 'fps': fps, 'loop': loop}
+        if name not in NEW and name != 'explode':
+            manifest['animations'][name]['hat'] = hat_anchors(blocks)
         if grip:
             manifest['animations'][name]['grip'] = list(grip[0])
     for name in SPECIALS:
         fps, loop, grip, pal, blocks, w, h = special(name)
         files[f'{name}.png'] = png(blocks, w, h, pal)
         manifest['animations'][name] = {'file': f'{name}.png', 'frames': len(blocks), 'fps': fps, 'loop': loop, 'w': w, 'h': h, 'grip': grip}
+        if pal.get('#') == PALETTE['#']:
+            manifest['animations'][name]['hat'] = hat_anchors(blocks)
     core = frames('antimatter', 49, 49, ANTIMATTER)
     files['antimatter.png'] = png(core, 49, 49, ANTIMATTER)
     manifest['antimatter'] = {'file': 'antimatter.png', 'frames': len(core), 'w': 49, 'h': 49}
@@ -247,6 +267,19 @@ def build():
     files['mushroom.png'] = png(cloud, 96, 96, MUSHROOM)
     manifest['mushroom'] = {'file': 'mushroom.png', 'frames': len(cloud), 'w': 96, 'h': 96}
     files['hand.png'], manifest['hand'] = hand()
+    files['christmas-hat.png'] = png([[
+        '.......rrrr..',
+        '......rrRRrs.',
+        '.....rrRRRRs.',
+        '....rrRRRRssw',
+        '...rrRRRRRscw',
+        '..rrRRRRRRsc.',
+        '.cwwwwwwwwwc.',
+        '.ccccccccccc.',
+    ]], 13, 8, {
+        '.': (0, 0, 0, 0), 'r': (192, 43, 51, 255), 'R': (234, 67, 72, 255),
+        's': (131, 27, 41, 255), 'w': (255, 249, 234, 255), 'c': (223, 208, 195, 255),
+    })
     files['gemini.png'] = GEMINI.read_bytes()
     gw, gh = Image.open(GEMINI).size
     manifest['gemini'] = {'file': 'gemini.png', 'w': gw, 'h': gh}

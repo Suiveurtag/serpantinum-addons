@@ -2,10 +2,9 @@ import QtQuick
 import QtQuick.Shapes
 import "../"
 
-// The network panel strung for Christmas: a garland sags from each hub to each of its cards, and the hub wears a
-// wreath with a bow. While connected the bulbs chase from the hub outward, like the data does, a star crowns the
-// wreath and a new connection bursts into gold; otherwise the lights only breathe. Follows the cards as they move and
-// never takes input.
+// The network panel strung for Christmas: a garland sags from each hub to each of its cards, in place of the shell's
+// beams (the hub itself wears the shell's decorations). While connected the bulbs chase from the hub outward, like the
+// data does; otherwise the lights only breathe. Follows the cards as they move and never takes input.
 Item {
     id: web
     enabled: false
@@ -36,9 +35,6 @@ Item {
     Component.onDestruction: if (clocked) Christmas.requestClock(false)
     Connections { target: Christmas; function onMotionChanged() { web.syncClock(); } }
 
-    onConnectedChanged: if (connected && Christmas.motion) cheer++
-    property int cheer: 0
-
     // ── garlands from hub to card ────────────────────────────────────────────
     Repeater {
         model: web.nodes ? Math.min(16, web.nodes.count) : 0
@@ -61,8 +57,8 @@ Item {
             readonly property real dx: destination.x - origin.x
             readonly property real dy: destination.y - origin.y
             readonly property real span: Math.max(1, Math.hypot(dx, dy))
-            // from the wreath to the card's edge
-            readonly property real startInset: core ? core.width * core.scale / 2 + web.unit * 14 : 0
+            // from the hub's edge, or past the shell's wreath, to the card's edge
+            readonly property real startInset: core ? core.width * core.scale / 2 + web.unit * (Festive.decorations ? 9 : 2) : 0
             readonly property real endInset: node ? Math.min(
                 node.width * node.scale / (2 * Math.max(0.01, Math.abs(dx / span))),
                 node.height * node.scale / (2 * Math.max(0.01, Math.abs(dy / span)))) + web.unit * 2 : 0
@@ -97,113 +93,24 @@ Item {
                         : web.connected ? Math.pow(0.5 + 0.5 * Math.sin(Christmas.phase * 6 - index * 1.1 + strand.index), 3)
                         : 0.3 + 0.2 * Math.sin(Christmas.phase * 1.4 + index + strand.index * 2)
                     readonly property real power: strand.lit > p ? 0.3 + 0.7 * wave : 0
-                    readonly property color tint: Christmas.bulb(index + strand.index)
                     x: q * q * strand.from.x + 2 * q * p * strand.control.x + p * p * strand.to.x
                     y: q * q * strand.from.y + 2 * q * p * strand.control.y + p * p * strand.to.y + web.unit * 3.5
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: web.unit * 15; height: width; radius: width / 2
-                        color: Qt.alpha(lamp.tint, 0.26); opacity: lamp.power
+                    ChristmasLights {
+                        x: -width / 2
+                        y: -web.unit * 3.5
+                        width: web.unit * 24
+                        height: web.unit * 26
+                        spacing: width
+                        swag: width
+                        sag: 0
+                        wireY: 0
+                        wireColor: "transparent"
+                        bulb: web.unit * 3.5
+                        seed: (index + strand.index) / 4
+                        instant: true
+                        live: false
+                        opacity: lamp.power
                     }
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: web.unit * 5; height: web.unit * 6.5; radius: width / 2
-                        color: Qt.tint("#3a423d", Qt.alpha(lamp.tint, lamp.power))
-                    }
-                }
-            }
-        }
-    }
-
-    // ── a wreath around each hub ─────────────────────────────────────────────
-    Repeater {
-        model: web.cores ? web.cores.count : 0
-        delegate: Item {
-            id: wreath
-            required property int index
-            readonly property var core: { web.generation; return web.cores.itemAt(index); }
-            readonly property point center: {
-                if (!core) return Qt.point(0, 0);
-                core.x + core.y + core.scale;
-                return core.mapToItem(web, core.width / 2, core.height / 2);
-            }
-            readonly property real ring: core ? core.width * core.scale / 2 + web.unit * 7 : 0
-            x: center.x; y: center.y
-            visible: !!(core && core.visible && ring > web.unit * 20)
-            opacity: core ? core.opacity : 0
-            property real grown: Christmas.motion ? 0 : 1
-            NumberAnimation on grown { running: Christmas.motion && wreath.visible; from: 0; to: 1; duration: 900; easing.type: Easing.OutCubic }
-
-            // tufts of needles all round, as one path
-            function needles(radius: real, reach: real, turn: real): string {
-                const count = Math.max(24, Math.min(90, Math.round(radius / web.unit * 0.75)));
-                let path = "";
-                for (let i = 0; i < count; i++) {
-                    const a = i / count * Math.PI * 2 - Math.PI / 2;
-                    const x = Math.cos(a) * radius, y = Math.sin(a) * radius;
-                    for (const side of [-1, 1]) {
-                        const heading = a + Math.PI / 2 + side * (0.8 + 0.25 * Math.sin(i * 2.3 + turn));
-                        const long = reach * (0.75 + 0.25 * Math.sin(i * 5.7 + side + turn));
-                        path += "M" + x.toFixed(1) + "," + y.toFixed(1) + " l" + (Math.cos(heading) * long).toFixed(1)
-                            + "," + (Math.sin(heading) * long).toFixed(1) + " ";
-                    }
-                }
-                return path;
-            }
-            Item {
-                scale: 0.8 + 0.2 * wreath.grown
-                opacity: wreath.grown
-                rotation: -40 * (1 - wreath.grown)
-                Shape {
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath {
-                        strokeColor: Christmas.pine; strokeWidth: web.unit * 3; capStyle: ShapePath.RoundCap; fillColor: "transparent"
-                        PathSvg { path: wreath.visible ? wreath.needles(wreath.ring, web.unit * 13, 0) : "" }
-                    }
-                    ShapePath {
-                        strokeColor: Christmas.holly; strokeWidth: web.unit * 1.4; capStyle: ShapePath.RoundCap; fillColor: "transparent"
-                        PathSvg { path: wreath.visible ? wreath.needles(wreath.ring, web.unit * 9, 2) : "" }
-                    }
-                }
-                Repeater {      // berries and baubles
-                    model: 10
-                    Rectangle {
-                        required property int index
-                        readonly property real a: (index + 0.5) / 10 * Math.PI * 2 - Math.PI / 2
-                        width: web.unit * 7; height: width; radius: width / 2
-                        x: Math.cos(a) * wreath.ring - width / 2; y: Math.sin(a) * wreath.ring - height / 2
-                        color: web.connected ? Christmas.bulb(index) : "#8e2434"
-                        opacity: web.connected && Christmas.motion ? 0.75 + 0.25 * Math.sin(Christmas.phase * 2.6 + index * 1.9) : 1
-                    }
-                }
-            }
-            ChristmasBow {
-                width: Math.max(web.unit * 30, wreath.ring * 0.55); height: width * 0.8
-                x: -width / 2; y: wreath.ring - height * 0.4
-                scale: wreath.grown
-            }
-            Text {      // the star, once connected
-                text: "★"; color: Christmas.gold
-                style: Text.Outline; styleColor: Christmas.paleGold
-                font.pixelSize: web.unit * 30
-                x: -width / 2; y: -wreath.ring - height * 0.62
-                scale: web.connected ? 1 : 0
-                rotation: web.connected ? 0 : -140
-                Behavior on scale { enabled: Christmas.motion; NumberAnimation { duration: 600; easing.type: Easing.OutBack; easing.overshoot: 2.4 } }
-                Behavior on rotation { enabled: Christmas.motion; NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
-            }
-            Loader {
-                id: burst
-                width: wreath.ring * 3.4; height: width; x: -width / 2; y: -height / 2
-                active: false
-                Connections {
-                    target: web
-                    function onCheerChanged() { burst.active = false; burst.active = true; }
-                }
-                sourceComponent: ChristmasBurst {
-                    count: 18; confetti: true; duration: 1100
-                    onFinished: burst.active = false
-                    Component.onCompleted: play()
                 }
             }
         }

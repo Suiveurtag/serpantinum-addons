@@ -18,6 +18,8 @@ PAYLOAD = ROOT/'payload/christmas'
 class ChristmasPatchTests(unittest.TestCase):
     def test_every_hook_is_idempotent_and_removable(self):
         for path, transform in christmas.transformations(installer.QS).items():
+            if transform is christmas.remove_blocks:
+                continue   # cleanup of retired hooks
             with self.subTest(file=path.name):
                 original = christmas.remove(path.read_text())   # the live shell may already carry the hooks
                 once = transform(original)
@@ -47,8 +49,9 @@ class ChristmasPatchTests(unittest.TestCase):
                     self.assertEqual(other(stripped), stripped)
 
     def test_changed_anchor_fails_closed(self):
-        for patch in (christmas.patch_main, christmas.patch_bar, christmas.patch_settings_row, christmas.patch_icon_button,
-                      christmas.patch_notification, christmas.patch_shell, christmas.patch_launcher):
+        for patch in (christmas.patch_main, christmas.patch_settings_row, christmas.patch_icon_button,
+                      christmas.patch_shell, christmas.patch_launcher,
+                      christmas.patch_presets_tab):
             with self.subTest(patch=patch.__name__), self.assertRaises(ValueError):
                 patch('Item {\n    id: somethingElse\n}\n')
 
@@ -112,7 +115,7 @@ class ChristmasResourceTests(unittest.TestCase):
         for key in ('addonsV2Christmas"', 'addonsV2ChristmasLights', 'addonsV2ChristmasTwinkle', 'addonsV2ChristmasFx.', 'addonsV2ChristmasOpacity"'):
             self.assertIn(key, singleton)
         handler = singleton[singleton.index('IpcHandler {'):]
-        self.assertEqual(sorted(re.findall(r'function (\w+)\(', handler)), ['intro', 'previewFreeze', 'setArea', 'setEnabled', 'setLights', 'setOpacity', 'status', 'toggle'])
+        self.assertEqual(sorted(re.findall(r'function (\w+)\(', handler)), ['intro', 'previewFreeze', 'setArea', 'setEnabled', 'setLights', 'setOpacity', 'setShell', 'status', 'toggle'])
         self.assertIn('target: "christmas"', handler)
 
 

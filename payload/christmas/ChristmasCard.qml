@@ -6,9 +6,10 @@ import QtQuick.Shapes
 import "../"
 import "../reusables"
 
-// The Christmas banner. A string of lights runs across its top, a glass bauble is the switch, and the last door of
-// an Advent calendar swings open on Viggo Johansen's "Glade jul" (1891) when the lights come on. Once on, the
-// light styles and the shell areas it decorates unfold below.
+// The Christmas banner, where every Christmas effect is grouped. The shell's garlands and snowy scenery dress its
+// head, a glass bauble is the switch, and the last door of an Advent calendar swings open on Viggo Johansen's
+// "Glade jul" (1891) when the lights come on. Once on, the shell's own Christmas, the light styles and the decorated
+// areas unfold below.
 Item {
     id: card
 
@@ -39,7 +40,7 @@ Item {
     function clamp(value: real): real { return Math.max(0, Math.min(1, value)); }
     function toggle(): void {
         bauble.swing();
-        Config.setSetting("addonsV2Christmas", !card.active);
+        Christmas.setEnabled(!card.active);
     }
 
     Layout.fillWidth: true
@@ -95,8 +96,23 @@ Item {
     Item {
         id: hero
         width: parent.width
-        height: Math.max(card.s(card.compact ? 250 : 262), intro.y + intro.implicitHeight + card.s(18))
+        // the room below the content is the scenery's snowy ground
+        height: Math.max(card.s(card.compact ? 250 : 262), intro.y + intro.implicitHeight + card.s(18)) + card.s(58)
         clip: true
+
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.alpha(Festive.blue, card.active ? 0.12 : 0.04) }
+                GradientStop { position: 1.0; color: Qt.alpha(Festive.green, card.active ? 0.14 : 0.05) }
+            }
+        }
+        ShellDecor {
+            width: parent.width; height: card.s(92)
+            anchors.bottom: parent.bottom
+            source: "../guide/theme/ThemeChristmasScenery.qml"
+            onLoaded: item.radius = 0
+        }
 
         // warm light from the window, growing with the lights
         Glow {
@@ -113,26 +129,6 @@ Item {
             x: hero.width - width - card.s(card.compact ? 26 : 46)
             y: card.s(card.compact ? 44 : 42)
             rotation: 2.5
-        }
-
-        // the string of lights across the top, dark until the bauble is pressed; it lights from above the bauble
-        ChristmasLights {
-            id: garland
-            x: -card.s(12)
-            width: hero.width + card.s(24)
-            height: card.s(70)
-            y: -card.s(2)
-            on: card.active
-            keepDark: true
-            spacing: card.s(card.compact ? 34 : 38)
-            swag: spacing * 3
-            sag: card.s(12)
-            wireY: card.s(4)
-            bulb: card.s(4.6)
-            glow: 0.7
-            seed: 3
-            cascade: 1300
-            origin: (intro.x + bauble.x + bauble.width / 2 + card.s(12)) / width
         }
 
         ColumnLayout {
@@ -179,8 +175,8 @@ Item {
             }
             Text {
                 Layout.fillWidth: true
-                text: card.active ? qsTr("Lights on the bar, gift-wrapped panels, frosted settings and a sparkle on every button.")
-                                  : qsTr("Fairy lights, ribbons and holly across the whole shell. No snow, just warmth.")
+                text: card.active ? qsTr("A festive bar and theme, gift-wrapped panels, frosted settings and a sparkle on every button.")
+                                  : qsTr("Festive colours, fairy lights, ribbons and holly across the whole shell.")
                 color: card.softText
                 font.family: ThemeBackend.fontFamily; font.pixelSize: card.s(12)
                 wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
@@ -210,6 +206,13 @@ Item {
                 }
             }
         }
+
+        // the garlands hang in front of the head, lit with the bauble
+        ShellDecor {
+            width: parent.width; height: card.s(90)
+            source: "ChristmasBannerGarlands.qml"
+            onLoaded: item.inset = Qt.binding(() => card.s(20))
+        }
     }
 
     // ── Options ──────────────────────────────────────────────────────────────
@@ -217,7 +220,7 @@ Item {
         id: options
         anchors.top: hero.bottom
         width: parent.width
-        height: card.active && settings.item ? settings.item.implicitHeight : 0
+        height: card.active && settings.item ? settings.item.implicitHeight + card.s(12) : 0
         clip: true
         enabled: card.active
         Behavior on height {
@@ -227,6 +230,7 @@ Item {
 
         Loader {
             id: settings
+            y: card.s(12)
             width: parent.width
             active: card.active || options.height > 0
             sourceComponent: ColumnLayout {
@@ -235,8 +239,37 @@ Item {
 
                 Section {
                     order: 0
+                    title: qsTr("Shell")
+                    hint: qsTr("Serpantinum's own Christmas, on with the banner")
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: card.compact ? 1 : 2
+                        columnSpacing: card.s(18)
+                        rowSpacing: card.s(6)
+                        Repeater {
+                            model: [
+                                { key: "decorations", name: qsTr("Christmas decorations"), detail: qsTr("Panels, widgets and shell windows, and the AI tokens widget") },
+                                { key: "theme", name: qsTr("Christmas theme"), detail: qsTr("Festive colours; any other can be picked in Settings → Theme") },
+                                { key: "modules", name: qsTr("Bar module style"), detail: qsTr("Every bar module in its Christmas style") },
+                                { key: "notifications", name: qsTr("Notification style"), detail: qsTr("Every notification in its Christmas style") }
+                            ]
+                            SwitchRow {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                text: modelData.name
+                                detail: modelData.detail
+                                on: Christmas.shellOn(modelData.key)
+                                onFlipped: Christmas.setShell(modelData.key, !Christmas.shellOn(modelData.key))
+                            }
+                        }
+                    }
+                }
+
+                Section {
+                    order: 1
                     title: qsTr("Lights")
-                    hint: qsTr("The bulbs on the bar, the windows and this banner")
+                    hint: qsTr("The bulbs on the windows, the panels and these tiles")
                     Flow {
                         Layout.fillWidth: true
                         spacing: card.s(8)
@@ -271,9 +304,15 @@ Item {
                 }
 
                 Section {
-                    order: 1
+                    order: 2
                     title: qsTr("Decorations")
-                    hint: qsTr("Where Christmas shows in the shell")
+                    hint: qsTr("The addon's own effects")
+                    SwitchRow {
+                        Layout.fillWidth: true
+                        text: qsTr("Clawd's Christmas hat")
+                        on: Config.getSetting("addonsV2ChristmasClawdHat", false)
+                        onFlipped: Config.setSetting("addonsV2ChristmasClawdHat", !on)
+                    }
                     SwitchRow {
                         Layout.fillWidth: true
                         text: qsTr("Frosted settings")
@@ -288,16 +327,13 @@ Item {
                         rowSpacing: card.s(6)
                         Repeater {
                             model: [
-                                { key: "bar", name: qsTr("Bar garland"), detail: qsTr("Fairy lights hang in every bar section") },
                                 { key: "system", name: qsTr("Fireside system panel"), detail: qsTr("The battery box burns with your power profile") },
-                                { key: "network", name: qsTr("Network garlands"), detail: qsTr("Lights run from a wreathed hub to each device") },
+                                { key: "network", name: qsTr("Network garlands"), detail: qsTr("Strings of lights run from the hub to each device") },
                                 { key: "launcher", name: qsTr("Launcher baubles"), detail: qsTr("Each letter hangs a bauble; erasing breaks it") },
                                 { key: "calendar", name: qsTr("Festive clock & calendar"), detail: qsTr("A lit arch and star on the clock, lights on the calendar") },
-                                { key: "widgets", name: qsTr("Decorated widgets"), detail: qsTr("Lights, holly and bows on desktop widgets") },
                                 { key: "panels", name: qsTr("Gift-wrapped panels"), detail: qsTr("Panels open like presents, with holly on a corner") },
                                 { key: "buttons", name: qsTr("Sparkling buttons"), detail: qsTr("A glint on hover, gold stars on a press, a cracker on a hold") },
-                                { key: "windows", name: qsTr("Lit windows"), detail: qsTr("Lights run around a window as it takes the focus") },
-                                { key: "notifications", name: qsTr("Wrapped notifications"), detail: qsTr("A satin sash and a bow on each one") }
+                                { key: "windows", name: qsTr("Lit windows"), detail: qsTr("Lights run around a window as it takes the focus") }
                             ]
                             SwitchRow {
                                 required property var modelData
@@ -335,7 +371,7 @@ Item {
                         MouseArea {
                             id: replayArea
                             anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: { Christmas.introSerial++; Christmas.lightsOnSerial++; garland.relight(); }
+                            onClicked: { Christmas.introSerial++; Christmas.lightsOnSerial++; }
                         }
                     }
                 }
@@ -344,6 +380,18 @@ Item {
     }
 
     // ── Components ───────────────────────────────────────────────────────────
+
+    // A layer of the shell's decorations (guide/theme), fed the same properties its settings row gives it.
+    component ShellDecor: Loader {
+        asynchronous: true
+        active: card.onScreen
+        enabled: false
+        onItemChanged: if (item) {
+            item.u = Qt.binding(() => card.s(1));
+            item.lit = Qt.binding(() => card.active);
+            item.running = Qt.binding(() => card.lively);
+        }
+    }
 
     // A soft round light that fades to nothing at its edge.
     component Glow: Shape {

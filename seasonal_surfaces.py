@@ -97,7 +97,7 @@ def system_power_actions(text):
 def user_face(text):
     return insert(text, '                        id: actionCapsule\n', ('power charge', '''                        property Item seasonalCharge: HoldEnergy {
                             parent: actionCapsule; anchors.fill: parent; z: 7
-                            held: actionMa.pressed
+                            held: actionCapsule.isHoveredOrHighlighted && actionCapsule.fillLevel > 0 && actionCapsule.enabled
                             charge: actionCapsule.fillLevel
                         }
 '''))

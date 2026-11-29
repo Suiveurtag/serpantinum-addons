@@ -6,7 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Christmas, with Serpantinum 2.6: the banner groups every Christmas effect. It switches the shell’s decorations (moved there from Settings → Theme), Christmas theme (now also a card in the theme grid), bar module styles and notification styles, and carries the shell’s garlands and scenery on its head. The network panel keeps the strings of lights, in place of the beams, around the shell’s own hub decorations. The AI tokens widget wears the shell’s card decorations.
+
+### Removed
+- Christmas: the addon’s bar garlands, desktop widget decorations and wrapped notifications, now covered by the shell.
+
 ### Added
+- Christmas: the theme, module styles and notification styles are restored as they were when the banner is switched off; what is turned off by hand stays off; the shell’s Christmas preset switches the banner on.
+- Christmas: the shell’s small garlands now use the addon’s lights (except on notifications); the clock panel no longer has lights along its top.
 - Christmas: a new seasonal banner at the top of Addons → Banners. A glass bauble is the switch; it lights a string of C9 bulbs across the banner and opens the last door of an Advent calendar on Viggo Johansen's *Glade jul* (1891, public domain), and a garland drops over every screen. Across the shell: fairy lights in every bar section, lights, holly and bows on desktop widgets, a lit pine arch with a star, bauble sun and countdown on the clock panel, baubles hung under the launcher as you type, garlands and a wreathed hub in the network panel, a fireplace in the system panel, a cracker pulled while holding buttons, lights on the calendar, Santa's sleigh over the full agenda, a toy train on the day stream carrying a present per remaining event, ice plates and icicles on the clock panel below freezing, panels that open like presents (satin ribbons, a bow that pops in gold stars, holly on a corner), frost on hovered settings rows, a candlelight glint and gold stars on buttons (a bell swing on icon buttons, a cracker on hold-to-confirm buttons), lights that run around a window as it takes the focus, and a satin sash on notifications. Four light styles (Classic, Warm white, Candy cane, Nordic), a Twinkle switch and a switch per area. No falling snow. IPC `christmas`; `--without-christmas` removes it.
 
 ### Changed

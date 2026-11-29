@@ -61,7 +61,8 @@ MODULE_BLOCK = f'''
         && (outlinePanel[0] !== "network" || ((barWindow.openArg === "bt") === (outlinePanel[1] === "bt")))
     // classic / button / minimal: around the button; any other style: around its group when grouped (drawn by the
     // bar, once for the whole group), else around the module itself
-    readonly property Item outlinePill: moduleId === "wifi" ? wifiPill : moduleId === "bt" ? btPill : moduleId === "vol" ? volPill : moduleId === "bat" ? batPill : null
+    // Serpantinum 2.6 no longer exposes per-module pill ids from BarModule.
+    readonly property Item outlinePill: null
     // the style lives in the face (wifiStyle, volStyle, ...), `variant` is empty for those modules
     readonly property string outlineStyle: variant !== "" ? variant : ((faceItem && faceItem[moduleId + "Style"]) || "")
     readonly property bool outlineOnPill: ["classic", "button", "minimal"].indexOf(outlineStyle) !== -1 && !!outlinePill
@@ -102,7 +103,7 @@ GROUP_BLOCK = f'''            // BEGIN {MARK} group
                 active: {{
                     void contentWrapper.groupRev;
                     for (let i = 0; i < groupBgRect.groupIds.length; i++) {{
-                        const w = contentWrapper.getPositionedWidget(groupBgRect.groupIds[i]);
+                        const w = contentWrapper.getModuleItem(groupBgRect.groupIds[i]);
                         if (w && w.outlineOpen && w.outlineOnGroup) return true;
                     }}
                     return false;
@@ -130,6 +131,32 @@ def _strip_at(text, name, indent):
 
 def patch_left(text):
     """The settings and launcher buttons of the left module are outlined while their panel is open."""
+    if 'component MenuButton: Item {' in text:
+        text = _strip_at(text, 'menu button', '        ')
+        slot = '        property string slotId: ""\n        signal clicked()\n'
+        if 'property string panel: "" // ' + MARK not in text:
+            _once(text, slot, 'ActionsFace menu button')
+            text = text.replace(slot, slot.replace('        signal clicked()', '        property string panel: "" // ' + MARK + '\n        signal clicked()'), 1)
+        item = '                readonly property string itemId: modelData\n                slot: index\n'
+        if 'panel: itemId === "launcher"' not in text:
+            _once(text, item, 'ActionsFace menu item')
+            text = text.replace(item, item.replace('                slot: index', '                panel: itemId === "launcher" ? "launcher" : (itemId === "settings" ? "guide" : "") // ' + MARK + '\n                slot: index'), 1)
+        marker = '        // BEGIN ' + MARK + ' menu button\n'
+        if marker not in text:
+            anchor = '        MouseArea {\n            id: iconMouse\n'
+            _once(text, anchor, 'ActionsFace menu button effect')
+            block = ('        // BEGIN ' + MARK + ' menu button\n'
+                     '        AddonButtonEffect {\n'
+                     '            anchors.fill: parent\n'
+                     '            requiresOption: "' + OPTION + '"\n'
+                     '            active: menuBtn.panel === "launcher"\n'
+                     '                ? (LauncherController.isVisible && (!LauncherController.screen || !root.barWindow || !root.barWindow.screen || LauncherController.screen.name === root.barWindow.screen.name))\n'
+                     '                : (menuBtn.panel !== "" && !!root.barWindow && root.barWindow.openWidget === menuBtn.panel)\n'
+                     '            cornerRadius: Math.max(0, ThemeBackend.borderRadius - root.s(2))\n'
+                     '        }\n'
+                     '        // END ' + MARK + ' menu button\n')
+            text = text.replace(anchor, block + anchor, 1)
+        return text
     text = _strip_at(text, 'menu button', '        ')
     anchor = '            onClicked: menuBtn.clicked()\n        }\n    }\n'
     _once(text, anchor, 'LeftFace menu button')
@@ -179,5 +206,11 @@ def left_face_path(qs):
 
 
 def transformations(qs):
-    return {qs/'Main.qml': patch_main, qs/'bar/Bar.qml': patch_bar, qs/'bar/BarModule.qml': patch_module,
-            qs/'bar/TopBar.qml': patch_group, qs/'bar/SideBar.qml': patch_group, left_face_path(qs): patch_left}
+    paths = {qs/'Main.qml': patch_main, qs/'bar/Bar.qml': patch_bar, qs/'bar/BarModule.qml': patch_module,
+             left_face_path(qs): patch_left}
+    # Serpantinum 2.6 renders grouped modules in BarLayout; older releases had
+    # separate TopBar and SideBar components.
+    for name in ('BarLayout.qml', 'TopBar.qml', 'SideBar.qml'):
+        path = qs/'bar'/name
+        if path.is_file(): paths[path] = patch_group
+    return paths

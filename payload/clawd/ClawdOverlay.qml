@@ -142,6 +142,24 @@ PanelWindow {
                 fragmentShader: "shaders/tint.frag.qsb"
             }
         }
+
+        Loader {
+            id: christmasHat
+            active: Config.getSetting("addonsV2Christmas", false) && Config.getSetting("addonsV2ChristmasClawdHat", false)
+            sourceComponent: Image {
+                readonly property var head: body.clip?.hat?.[body.displayFrame]
+                visible: body.visible && head != null
+                x: head ? body.x + Math.round((body.mirrored ? body.size.w - head[0] : head[0]) * body.pixelScale - width / 2) : 0
+                y: head ? Math.round((head[1] + 1) * body.pixelScale) - height : 0
+                width: Math.round(13 * body.pixelScale)
+                height: Math.round(8 * body.pixelScale)
+                source: "sprites/christmas-hat.png"
+                sourceSize: Qt.size(13, 8)
+                smooth: false
+                mirror: body.mirrored
+                Accessible.ignored: true
+            }
+        }
     }
 
     // The effort clock (seconds) and the sparks around him for the electric, gold and space looks.
@@ -408,9 +426,17 @@ PanelWindow {
     readonly property int catchPad: (pet.mode === "fall" || pet.mode === "hop") && !pet.blasting ? Math.round(Math.max(viewport.width, viewport.height) * 0.3) : 0
     Item { id: hitBox; x: viewport.x - overlay.catchPad; y: viewport.y - overlay.catchPad; width: viewport.width + 2 * overlay.catchPad; height: viewport.height + 2 * overlay.catchPad; visible: viewport.visible }
 
+    Item {
+        id: speechAnchor
+        x: frameBox.x
+        y: frameBox.y + (christmasHat.status === Loader.Ready && christmasHat.item?.visible ? Math.min(0, christmasHat.item.y) : 0)
+        width: frameBox.width
+        height: frameBox.height
+    }
+
     ClawdBubble {
         id: bubble
-        anchor: frameBox
+        anchor: speechAnchor
         visible: !!Clawd.bubble && overlay.petHere && !overlay.menuHere && !overlay.journalHere && !overlay.exploding && !overlay.surging
     }
 
@@ -425,7 +451,7 @@ PanelWindow {
     // Above his head while an agent works, or what he mumbles in his sleep; deliberately not in the mask: clicks go through it.
     ClawdThought {
         id: thought
-        anchor: frameBox
+        anchor: speechAnchor
         say: overlay.pet.mumble
         visible: (Clawd.thinking || !!overlay.pet.mumble && Clawd.thoughts !== "off") && !dreamBubble.visible && overlay.petHere && !bubble.visible && !overlay.menuHere && !overlay.journalHere && !overlay.exploding && !overlay.pet.dead && !overlay.recharging && !overlay.symphonic && !overlay.surging
     }

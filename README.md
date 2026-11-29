@@ -362,23 +362,21 @@ A small animated companion installed on the desktop, with an illustrated card in
 
 #### Christmas
 
-Christmas lives at the top of **Addons → Banners**. Press the glass bauble: it swings, the string of lights across the banner lights up bulb by bulb from above it, and the last door of an Advent calendar swings open on Viggo Johansen’s *Glade jul* (1891, public domain). The same moment drops a long garland over the top of every screen for about three seconds. Nothing falls from the sky: Snow Hush already does that.
+Christmas lives at the top of **Addons → Banners**. Every Christmas effect is grouped there. Press the glass bauble: it swings, the garlands and scenery on the banner head light up, and the last door of an Advent calendar swings open on Viggo Johansen’s *Glade jul* (1891, public domain). The same moment drops a long garland over the top of every screen for about three seconds. Nothing falls from the sky: Snow Hush already does that.
 
-Once on, the banner unfolds two panels:
+Once on, the banner unfolds three panels:
 
+- **Shell**: Serpantinum’s own Christmas (decorations, theme, bar module style, notification style), all on with the banner and each switchable. The theme can still be changed in Settings → Theme.
 - **Lights**: Classic (red, gold, green, blue C9 bulbs), Warm white, Candy cane and Nordic, plus **Twinkle** (bulbs breathe and one sparkles now and then; off keeps them steady).
-- **Decorations**, each switchable:
-  - **Bar garland**: fairy lights hang inside every bar section (and along a solid bar; from the outer edge on a side bar).
+- **Decorations** (the addon’s own effects), each switchable:
   - **Fireside system panel**: flames in the battery box follow the power profile, with sparks while charging. Holding a hold-to-confirm button lights bulbs along it and pulls a cracker apart until it snaps.
-  - **Network garlands**: in the network panel, lights chase from a wreathed hub to each device, a star crowns it once connected and a new connection bursts into gold.
+  - **Network garlands**: in the network panel, strings of lights replace the beams from the hub to each device (the hub wears the shell’s decorations).
   - **Launcher baubles**: every letter you type hangs a bauble under the launcher, erasing one drops and bursts it, and stars spill when the results collapse.
   - **Festive clock & calendar**: Santa's sleigh swoops over the full calendar as it opens and as you move through the months; a toy train travels from event to event on the day stream under the clock, its signal posts turning green as it arrives, with a present for each event still to come (press the engine to whistle). It changes over when you pick another day, loads up under a departure sign before the first event, and naps beside a snowman on free days; in the clock panel the sun arc becomes a pine arch lit up to a star, the sun a bauble, with a countdown under the date; the lights ripple every minute and the star bursts on the hour or when pressed. The calendar gets lights, holly and stars on 24 and 25 December. Below 0 °C the panel freezes over, with ice crystallising from its corners and icicles.
-  - **Decorated widgets**: desktop widgets get fairy lights and, on about half of them, a sprig of holly (an arc of bulbs on round faces, a bow on the weather pill); widgets without a background stay as they are.
-  - **Gift-wrapped panels**: every panel (network, clock, system, settings, music, launcher…) opens like a present. Two satin ribbons cross it, the bow pops in a puff of gold stars, the ribbons are pulled off the edges and more often than not a sprig of holly settles on a corner away from the bar, picked at random (Settings always gets one, top left).
+  - **Gift-wrapped panels**: every panel (network, clock, system, settings, music, launcher…; not the wallpaper picker) opens like a present. Two satin ribbons cross it, the bow pops in a puff of gold stars, the ribbons are pulled off the edges and more often than not a sprig of holly settles on a corner away from the bar, picked at random (Settings always gets one, top left).
   - **Frosted settings**: frost crystals grow across the settings row under the pointer and melt when it leaves.
   - **Sparkling buttons**: a glint of candlelight runs across a button on hover; a press bursts gold stars from under the pointer, an icon button rings once like a bell, and a hold-to-confirm button pulls a cracker (stars and paper confetti).
   - **Lit windows** (Hyprland): when a window takes the focus, lights run along its top from the middle, down both sides and meet again at the bottom, then fade.
-  - **Wrapped notifications**: a satin sash with a bow across each notification’s corner, in gold for urgent ones.
 
 Lights twinkle on one shared clock at about 12 Hz that only runs while a string is on screen, and every other effect is loaded only for the moment it plays; the performance mode of Settings → General keeps the decorations but stills them. `--without-christmas` removes the layer.
 

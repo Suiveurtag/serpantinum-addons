@@ -326,9 +326,9 @@ def patch_idle_tab(text):
         text = text.replace('import Quickshell\n', 'import Quickshell\nimport Quickshell.Services.UPower\n', 1)
     laptop_property = '    readonly property bool codexModeAvailable: UPower.displayDevice.ready ? UPower.displayDevice.isLaptopBattery : !SystemInfo.isDesktop'
     if laptop_property not in text:
-        anchor = '    property bool lockOnSleep: idleSettings && idleSettings.lockOnSleep !== undefined ? idleSettings.lockOnSleep : true'
+        anchor = '    property var actionIdsList:'
         if text.count(anchor) != 1: raise InstallError('Idle laptop detection anchor changed')
-        text = text.replace(anchor, anchor + '\n' + laptop_property, 1)
+        text = text.replace(anchor, laptop_property + '\n\n' + anchor, 1)
     marker = 'settingId: "idle_manual_system_awake"'
     rectangle_anchor = '            Rectangle {\n                Layout.fillWidth: true\n                implicitHeight: actionsBoxCol.implicitHeight + rootObj.s(24)'
     if text.count(rectangle_anchor) != 1: raise InstallError('Do Not Disturb companion option anchor changed')
@@ -690,6 +690,36 @@ LEFT_FACE_UPDATE_ITEM = '''        // BEGIN serpantinum-addons-v2 update button
 
 def patch_left_face(text):
     if "// serpantinum-addons-v2 ordered update delegate" in text:
+        text = text.replace('''                id: menuItem
+                required property string modelData
+                readonly property string itemId: modelData
+''', '''                id: menuItem
+                required property string modelData
+                required property int index
+                readonly property string itemId: modelData
+''', 1)
+        text = text.replace('''                id: menuItem
+                required property string modelData
+                required property int index
+                readonly property string itemId: modelData
+                panel: itemId === "launcher"''', '''                id: normalButton
+                required property string modelData
+                required property int index
+                modelData: menuItem.itemId
+                index: menuItem.index
+                readonly property string itemId: menuItem.itemId
+                panel: itemId === "launcher"''', 1)
+        text = text.replace('''                id: normalButton
+                modelData: menuItem.itemId
+                index: menuItem.index
+                readonly property string itemId: menuItem.itemId
+''', '''                id: normalButton
+                required property string modelData
+                required property int index
+                modelData: menuItem.itemId
+                index: menuItem.index
+                readonly property string itemId: menuItem.itemId
+''', 1)
         return text
     import re
     pattern = re.compile(r'(?m)^[ \t]*// BEGIN serpantinum-addons-v2 update button\n.*?^[ \t]*// END serpantinum-addons-v2 update button\n\n?', re.S)
@@ -708,10 +738,10 @@ def patch_left_face(text):
     start = text.index('            MenuButton {\n                id: menuItem\n', text.index(repeater_anchor))
     end = text.index('\n            }\n        }\n    }', start) + len('\n            }')
     original = text[start:end]
-    normal = original.replace('id: menuItem\n                required property string modelData\n                readonly property string itemId: modelData', 'id: normalButton\n                readonly property string itemId: menuItem.itemId', 1)
+    normal = original.replace('id: menuItem\n                required property string modelData\n                required property int index\n                readonly property string itemId: modelData', 'id: normalButton\n                modelData: menuItem.modelData\n                index: menuItem.index\n                readonly property string itemId: menuItem.itemId', 1)
     update = LEFT_FACE_UPDATE_ITEM.split('        UpdateButton {\n', 1)[1].split('\n        }\n', 1)[0]
     update = update.replace('            visible: root.showUpdate && (root.isPreview || root.updateState !== "")\n', '')
-    delegate = ("            // serpantinum-addons-v2 ordered update delegate\n            Item {\n                id: menuItem\n                required property string modelData\n                readonly property string itemId: modelData\n                width: root.isVertical ? root.s(root.isCompact ? 28 : 30) : root.s(root.isCompact ? 30 : 32)\n                height: root.s(root.isCompact ? 28 : 30)\n                visible: itemId !== \"update\" || root.isPreview || root.updateState !== \"\"\n                Loader { anchors.fill: parent; sourceComponent: menuItem.itemId === \"update\" ? updateComponent : normalComponent }\n                Component {\n                    id: normalComponent\n" + normal + "\n                }\n                Component {\n                    id: updateComponent\n                    UpdateButton {\n" + update + "\n                    }\n                }\n            }")
+    delegate = ("            // serpantinum-addons-v2 ordered update delegate\n            Item {\n                id: menuItem\n                required property string modelData\n                required property int index\n                readonly property string itemId: modelData\n                width: root.isVertical ? root.s(root.isCompact ? 28 : 30) : root.s(root.isCompact ? 30 : 32)\n                height: root.s(root.isCompact ? 28 : 30)\n                visible: itemId !== \"update\" || root.isPreview || root.updateState !== \"\"\n                Loader { anchors.fill: parent; sourceComponent: menuItem.itemId === \"update\" ? updateComponent : normalComponent }\n                Component {\n                    id: normalComponent\n" + normal + "\n                }\n                Component {\n                    id: updateComponent\n                    UpdateButton {\n" + update + "\n                    }\n                }\n            }")
     text = text[:start] + delegate + text[end:]
     return text.replace('readonly property int menuCount: menuItems ? menuItems.length : 0', 'readonly property int menuCount: menuItems ? menuItems.filter(id => id !== "update" || isPreview || updateState !== "").length : 0', 1)
 
@@ -803,6 +833,10 @@ def patch_bar_menu_card(text):
 
 def patch_bar_modules_settings(text):
     text = strip_update_setting(text)
+    # Serpantinum 2.6 consolidated menu settings; the legacy wifiStyle setter no longer exists.
+    # Preserve the native settings model rather than failing the entire addon deployment.
+    if '    property string wifiStyle: {\n' not in text or '    function setWifiStyle(styleName) {\n' not in text:
+        return text
     text = insert_update_setting(text, '    property string wifiStyle: {\n', UPDATE_SETTING_PROPERTY_SETTINGS)
     load_anchor = '        barModulesRoot.menuShowLauncher = (bs && bs.menuShowLauncher !== undefined) ? Boolean(bs.menuShowLauncher) : true;\n'
     if text.count(load_anchor) != 1:
@@ -853,6 +887,34 @@ def patch_binding_safe_registry(text, label, insert_before, register_old, regist
         return text
     anchors = ('    property var types: ({\n', insert_before, register_old, unregister_old)
     if any(text.count(anchor) != 1 for anchor in anchors):
+        if label == 'widget registry' and 'readonly property var types: ({' in text:
+            if 'serpantinum-addons-v2 binding-safe widget registry' in text:
+                return text
+            anchor = '    readonly property var types: ({\n'
+            if text.count(anchor) != 1:
+                raise InstallError('widget registry readonly catalogue anchor changed')
+            block = '''    property var registered: ({})
+    readonly property var types: Object.assign({}, baseTypes, registered)
+
+    function registerType(typeId, def) {
+        if (!typeId || !def) return;
+        let updated = Object.assign({}, registered);
+        updated[typeId] = def;
+        registered = updated;
+    }
+
+    function unregisterType(typeId) {
+        if (!registered[typeId]) return;
+        let updated = Object.assign({}, registered);
+        delete updated[typeId];
+        registered = updated;
+    }
+
+    // BEGIN serpantinum-addons-v2 binding-safe widget registry
+    // END serpantinum-addons-v2 binding-safe widget registry
+    property var baseTypes: ({
+'''
+            return text.replace(anchor, block, 1)
         raise InstallError(f'{label} anchors changed; the labels cannot be fixed')
     block = ('    // BEGIN ' + marker + '\n'
              '    // Built-in types stay bound to I18n; registered entries are merged in here (a JS assignment to types would drop the binding).\n'
@@ -1010,8 +1072,14 @@ def patch_theme(text):
         elif state_video_marker not in text:
             # The former installer targeted ThemeTab.qml, where this generation
             # call used to live. The current upstream places it in ThemeTabState.qml.
-            old_anchor = '                    Matugen.generate(themeTabRoot.currentWallpaperPath, current.mode, current.schemeType);'
-            if text.count(old_anchor) != 1: raise InstallError('Matugen wallpaper generation anchor changed')
+            old_anchor = '            Matugen.generate(wallpaper, mode, themeSettings.schemeType)'
+            if text.count(old_anchor) == 1:
+                text = text.replace(old_anchor, '''            let imagePath = themeTabRoot.isWallpaperVideo
+                ? Caching.getCacheDir("wallpaper") + "/current_wallpaper.png"
+                : wallpaper;
+            Matugen.generate(imagePath, mode, themeSettings.schemeType);''', 1)
+            elif 'Matugen.generate(imagePath, mode, themeSettings.schemeType);' not in text:
+                raise InstallError('Matugen wallpaper generation anchor changed')
             text = text.replace(old_anchor, '''                    // BEGIN serpantinum-addons-v2 Matugen video wallpaper source
                     let imagePath = themeTabRoot.isWallpaperVideo
                         ? Caching.getCacheDir("wallpaper") + "/current_wallpaper.png"
@@ -1477,6 +1545,8 @@ def patch_brightness_slider(text, path):
             return text.replace(legacy, new, 1)
     elif path == 'popouts/Osd.qml':
         old = '                    value: osdWindow.currentVal\n'
+        if old not in text:
+            return text
         new = old + '                    positionAnimationDuration: osdWindow.kind === "brightness" ? 40 : 250\n'
         text = text.replace(new.replace('? 40', '? 80'), new)
         legacy = new
@@ -2016,6 +2086,10 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
             old = '    focusable: dashboardWindow.isOpen\n'
             new = '    WlrLayershell.keyboardFocus: dashboardWindow.isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None\n'
             if old not in text and new not in text:
+                # 2.6 Dashboard manages keyboard focus through focusTarget and
+                # its own retry timer; do not add a second layer-shell binding.
+                if 'focusTarget:' in text:
+                    return text
                 raise InstallError('Dashboard keyboard focus anchor changed')
             return text.replace(old, new, 1)
         pending[dashboard] = patch_file(dashboard, focus_dashboard, staged(dashboard))
