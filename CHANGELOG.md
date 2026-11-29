@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Calendar, with Serpantinum 2.6: the mini calendar of the clock panel has its event dots, day selection and hover effect again, and Esc steps back through the agenda before closing the panel.
+
 ### Changed
 - Christmas, with Serpantinum 2.6: the banner groups every Christmas effect. It switches the shell’s decorations (moved there from Settings → Theme), Christmas theme (now also a card in the theme grid), bar module styles and notification styles, and carries the shell’s garlands and scenery on its head. The network panel keeps the strings of lights, in place of the beams, around the shell’s own hub decorations. The AI tokens widget wears the shell’s card decorations.
 

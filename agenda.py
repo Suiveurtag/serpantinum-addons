@@ -21,11 +21,12 @@ TYPES = ['singleton GCal 1.0 gcal/GCal.qml'] + [f'{p.stem} 1.0 gcal/{p.name}' fo
 
 # Blocks that replace an upstream line: removing the block puts that line back.
 RESTORE = {
-    'day': '                                enabled: false\n',
     'escape': '        onActivated: dashboardWindow.closeDashboard()\n',
+    'dismiss': '    onEscapeDismissed: dashboardWindow.closeDashboard()\n',
 }
 
-DAY_ANCHOR = '                                enabled: false\n                                buttonText: dayNum\n'
+# Matched at any depth: 2.6 moved the day button one level down, inside a slot item.
+DAY_ANCHOR = re.compile(r'(?m)^([ \t]*)enabled: false\n(?=[ \t]*buttonText: dayNum\n)')
 DAY_BLOCK = f'''    // BEGIN {MARK} day
                                 id: gcalDay
                                 readonly property var gcalDate: {{ const m = new Date(window.currentTime.getFullYear(), window.currentTime.getMonth() + window.monthOffset, 1); return new Date(m.getFullYear(), m.getMonth(), 1 - ((m.getDay() + 6) % 7) + index); }}
@@ -37,6 +38,8 @@ DAY_BLOCK = f'''    // BEGIN {MARK} day
                                 acceptedButtons: gcalLive ? Qt.LeftButton : Qt.NoButton
                                 onClicked: if (gcalLive) GCal.selectDay(gcalSelected ? null : gcalDate)
                                 z: isHoveredOrHighlighted ? 5 : (gcalSelected ? 2 : 0)
+                                // Where the button sits alone in its own slot (2.6), the slot has to rise above its neighbours.
+                                Binding {{ target: gcalDay.parent; property: "z"; value: Math.max(gcalDay.z, isToday && Festive.decorations ? 2 : 0); when: gcalDay.z > 0 }}
                                 scale: isHoveredOrHighlighted ? 1.2 : (gcalSelected ? 1.06 : 1.0)
                                 Behavior on scale {{ NumberAnimation {{ duration: 250; easing.type: Easing.OutBack }} }}
                                 Rectangle {{
@@ -87,10 +90,20 @@ ESCAPE_BLOCK = f'''    // BEGIN {MARK} escape
 SHELL_ANCHOR = '    function ensureScreenshotOverlay() {\n'
 
 
+DISMISS_ANCHOR = '    onEscapeDismissed: dashboardWindow.closeDashboard()\n'
+DISMISS_BLOCK = f'''    // BEGIN {MARK} dismiss
+    onEscapeDismissed: {{ if (GCal.handleEscape()) return; dashboardWindow.closeDashboard(); }}
+    // END {MARK} dismiss
+'''
+
+
 def remove_blocks(text):
     def restore(match):
-        return RESTORE.get(match.group(1), '')
-    text = re.sub(r'^[ ]*// BEGIN ' + MARK + r' ([^\n]+)\n.*?^[ ]*// END ' + MARK + r' \1\n', restore, text, flags=re.S | re.M)
+        indent, name = match.groups()
+        if name == 'day':
+            return indent + 'enabled: false\n'
+        return RESTORE.get(name, '')
+    text = re.sub(r'^([ ]*)// BEGIN ' + MARK + r' ([^\n]+)\n.*?^[ ]*// END ' + MARK + r' \2\n', restore, text, flags=re.S | re.M)
     lua = re.compile(r'\n*^-- BEGIN ' + MARK + r' ([^\n]+)\n.*?^-- END ' + MARK + r' \1\n', re.S | re.M)
     while lua.search(text):
         text = lua.sub('\n', text, count=1)
@@ -127,8 +140,9 @@ def patch_wrapper(text):
 # changed shape they are skipped, and the agenda still works through the wrapper layer.
 def patch_native(text):
     text = remove_blocks(text)
-    if text.count(DAY_ANCHOR) == 1:
-        text = text.replace(DAY_ANCHOR, DAY_BLOCK + '                                buttonText: dayNum\n', 1)
+    if len(DAY_ANCHOR.findall(text)) == 1:
+        # The BEGIN line carries the replaced line's own indent, so removal can put it back where it was.
+        text = DAY_ANCHOR.sub(lambda m: m.group(1) + DAY_BLOCK.lstrip(' '), text)
     if text.count(NEXT_ANCHOR) == 1:
         text = text.replace(NEXT_ANCHOR, NEXT_BLOCK + NEXT_ANCHOR, 1)
     return text
@@ -136,6 +150,8 @@ def patch_native(text):
 
 def patch_dashboard(text):
     text = remove_blocks(text)
+    if text.count(DISMISS_ANCHOR) == 1:
+        return text.replace(DISMISS_ANCHOR, DISMISS_BLOCK, 1)
     if text.count(ESCAPE_ANCHOR) != 1:
         return text
     return text.replace(ESCAPE_ANCHOR, '        enabled: dashboardWindow.isOpen\n' + ESCAPE_BLOCK, 1)

@@ -49,6 +49,14 @@ class AgendaPatchTest(unittest.TestCase):
         self.assertIn('GCalDayDots', patched)
         self.assertLess(patched.index('GCalNextChip'), patched.index('id: hourStrip'))
 
+    def test_nested_day_cell_keeps_its_indent(self):
+        nested = DAY_CELL.replace('\n    ', '\n        ')
+        self.assertIn('GCalDayDots', self.roundtrip(agenda.patch_native, nested))
+
+    def test_dashboard_dismiss_asks_calendar_first(self):
+        patched = self.roundtrip(agenda.patch_dashboard, '    onEscapeDismissed: dashboardWindow.closeDashboard()\n')
+        self.assertIn('GCal.handleEscape()', patched)
+
     def test_wrapper_hosts_layer(self):
         patched = self.roundtrip(agenda.patch_wrapper, WRAPPER)
         self.assertTrue(patched.rstrip().endswith('}'))
