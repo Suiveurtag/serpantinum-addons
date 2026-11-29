@@ -24,6 +24,7 @@ import urllib.request
 import agenda
 import animation_perf
 import capri
+import capture_settings
 import christmas
 import clawd
 import bar_outline
@@ -1898,6 +1899,7 @@ PAYLOAD_FILES = {
     'AddonMonitorsTab.qml': 'guide/AddonMonitorsTab.qml', 'AddonKeybindsTab.qml': 'guide/AddonKeybindsTab.qml', 'AddonStartupTab.qml': 'guide/AddonStartupTab.qml',
     'DnsControl.qml': 'network/DnsControl.qml', 'CalendarPopup.qml': 'calendar/CalendarPopup.qml',
     **{name + '.qml': 'guide/' + name + '.qml' for name in ('AddonCursorSettings', 'AddonCursorPreview', 'AddonCursorRole', 'AddonCursorTestArea')},
+    'AddonCaptureSettings.qml': 'screenshot/AddonCaptureSettings.qml',
     'AddonPaletteEditor.qml': 'guide/theme/AddonPaletteEditor.qml',
     'AddonQuickEdges.qml': 'guide/general/AddonQuickEdges.qml',
     'AddonGlassSurface.qml': 'reusables/AddonGlassSurface.qml',
@@ -1948,6 +1950,8 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
                QS/'bar/BarModuleRegistry.qml': patch_bar_module_registry, QS/'widgets/WidgetRegistry.qml': patch_widget_registry}
     for path, transform in patches.items():
         pending[path] = patch_file(path, transform)
+    overlay = QS/'screenshot/ScreenshotOverlay.qml'
+    pending[overlay] = patch_file(overlay, capture_settings.patch_overlay, pending[overlay])
     pending[theme_view] = patch_file(theme_view, patch_theme_view, pending.get(theme_view))
     # Retired wallpaper bridge: a shell file still carrying its block (installed before the retirement) is restored
     # from the installed upstream commit; otherwise it keeps calling the deleted wallpaper_engine.py and never switches.
@@ -1970,7 +1974,8 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
     plan.screenshot = QS.parent/'scripts/screenshot.sh'
     text = patch_file(plan.screenshot, patch_screenshot_script)
     text = patch_file(plan.screenshot, patch_screenshot_cleanup, text)
-    pending[plan.screenshot] = patch_file(plan.screenshot, patch_screenshot_frozen_validation, text)
+    text = patch_file(plan.screenshot, patch_screenshot_frozen_validation, text)
+    pending[plan.screenshot] = patch_file(plan.screenshot, capture_settings.patch_script, text)
 
     client = QS.parent.parent/'bin/serpantinum'
     if client.is_file():
@@ -2033,7 +2038,8 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
         plan.created.add(QS/target)
     pending[QS/'guide/DnsControl.qml'] = payload_text('DnsControl.qml')
     plan.created.add(QS/'guide/DnsControl.qml')
-    for path, declarations in [(QS/'guide/general/qmldir', ['AddonQuickEdges 1.0 AddonQuickEdges.qml']),
+    for path, declarations in [(QS/'screenshot/qmldir', ['AddonCaptureSettings 1.0 AddonCaptureSettings.qml']),
+                               (QS/'guide/general/qmldir', ['AddonQuickEdges 1.0 AddonQuickEdges.qml']),
                                (QS/'guide/theme/qmldir', ['AddonPaletteEditor 1.0 AddonPaletteEditor.qml']),
                                (QS/'reusables/qmldir', ['AddonGlassSurface 1.0 AddonGlassSurface.qml', 'AddonButtonEffect 1.0 AddonButtonEffect.qml']),
                                (QS/'guide/qmldir', [c + ' 1.0 ' + c + '.qml' for c in ('AddonCursorSettings', 'AddonCursorPreview', 'AddonCursorRole', 'AddonCursorTestArea')] + ['DnsControl 1.0 DnsControl.qml']),

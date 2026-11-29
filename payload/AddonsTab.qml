@@ -526,6 +526,7 @@ Item {
                                     { id: "addons_passive_desktop_zoom", title: "Desktop zoom", icon: "󰍉", keywords: "desktop zoom magnifier loupe souris curseur raccourci addonDesktopZoom", detail: "Super+Shift+Z · Scroll to zoom · Esc to close" },
                                     { id: "addons_passive_color_picker", title: "Color picker", icon: "󰈊", keywords: "color picker pipette palette couleur", detail: "Super+Shift+C" },
                                     { id: "addons_passive_screenshot", title: "Screenshot tools", icon: "󰹑", keywords: "screenshot capture freeze screenshot tool capture écran image", detail: "Frozen capture fixed · Super+Shift+S" },
+                                    { id: "addons_passive_capture_settings", title: "Capture settings", icon: "󰹑", keywords: "screenshot recording quality compression png jpeg lossless fps capture enregistrement qualité sans perte", detail: "Super+Shift+S · Right-click the capture button" },
                                     { id: "addons_passive_tokens", title: "AI Tokens counter", icon: "󰞷", keywords: "AI tokens counter Codex Claude usage compteur jetons", detail: "Widget and bar module · Codex + Claude usage" },
     // BEGIN serpantinum-gcal-v2 row
                                     { id: "addons_passive_calendar", title: "Calendar", icon: "󰃭", keywords: "calendar agenda google ical ics events meeting calendrier événement rendez-vous rappel addonCalendar", detail: "Super+G / Super+I · Google Calendar & iCal · day stream in the clock panel (Super+S) · options in Calendar" },

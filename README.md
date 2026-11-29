@@ -549,6 +549,11 @@ Tab **Addons → Mouse** (sub-tab "Mouse").
 **Frozen capture**
 - Frozen screen capture (`Super+Shift+S`), cropped from the frozen image (`crop_frozen_screenshot.py`), with temporary files deleted at the end.
 
+**Capture settings** (`Super+Shift+S`, then right-click the round capture button)
+- Image: default PNG, compact PNG with identical pixels, or JPEG at quality 90.
+- Video: Compact, Auto, Ultra, or lossless MKV (FFV1 video and FLAC audio via `wf-recorder`). Choose Auto, 30 or 60 FPS.
+- The photo and video settings are remembered separately.
+
 **Windows and screens**
 - `Super+Tab`: next screen, pointer moved to the centre of that screen (`mouse-next-monitor-center.sh`).
 - `Alt+Tab`: next window on the current screen and workspace, brought to the front.
