@@ -8,6 +8,7 @@ import "../"
 // reads. Nothing here draws; every effect loads only while the season is on (and its area is).
 Scope {
     id: xmas
+    readonly property url themeArtwork: Qt.resolvedUrl("ChristmasTheme.png")
 
     readonly property bool enabled: Config.getSetting("addonsV2Christmas", false)
     readonly property bool motion: enabled && !Config.getSetting("general.performance", false)

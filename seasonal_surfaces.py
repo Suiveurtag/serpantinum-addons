@@ -282,6 +282,16 @@ def theme(text):
     return text
 
 
+def theme_tile(text):
+    """Use preset artwork as the card background, like the current wallpaper on Matugen cards."""
+    text = text.replace(
+        'readonly property bool onWallpaper: modelData.isMatugen === true && delegateContainer.tab.currentWallpaperPath !== ""',
+        'readonly property bool onWallpaper: !!modelData.previewArtwork || (modelData.isMatugen === true && delegateContainer.tab.currentWallpaperPath !== "")')
+    old = 'source: delegateContainer.tab.isWallpaperVideo ? ("file://" + Caching.getCacheDir("wallpaper") + "/current_wallpaper.png?rev=" + delegateContainer.tab.wallpaperRevision) : ("file://" + delegateContainer.tab.currentWallpaperPath + (delegateContainer.tab.wallpaperRevision > 0 ? ("?rev=" + delegateContainer.tab.wallpaperRevision) : ""))'
+    text = text.replace(old, 'source: modelData.previewArtwork ? modelData.previewArtwork : (' + old.removeprefix('source: ') + ')')
+    return text
+
+
 def extensions(qs):
     result = {qs/'guide/GuidePopup.qml':guide, qs/'calendar/NativeCalendar.qml':calendar,
             qs/'media/MusicPopup.qml':music, qs/'network/NetworkPopup.qml':network,
@@ -290,7 +300,7 @@ def extensions(qs):
             qs/'syspanel/SystemPanelPowerActions.qml':system_power_actions,
             qs/'launcher/Launcher.qml':launcher, qs/'popouts/Osd.qml':osd,
             qs/'lock/LockDashboard.qml':lock, qs/'volume/VolumePopup.qml':volume,
-            qs/'guide/theme/ThemeTabState.qml':theme, qs/'bar/BarModule.qml':bar_module,
+            qs/'guide/theme/ThemeTabState.qml':theme, qs/'guide/theme/ThemePresetTile.qml':theme_tile, qs/'bar/BarModule.qml':bar_module,
             qs/'notifications/Notification.qml':notification, qs/'Shell.qml':shell,
             qs/'widgets/faces/user/UserFace.qml':user_face}
     result[qs/'media/MusicPopup.qml'] = music

@@ -549,7 +549,10 @@ def patch_theme_state(text):
 if (Christmas.preset && !themeTabRoot.systemPresets.some(p => p.name === "Christmas")) {
     let cards = themeTabRoot.systemPresets.slice();
     const first = cards.findIndex(p => p.isMatugen !== true);
-    cards.splice(first < 0 ? cards.length : first, 0, { name: "Christmas", colors: Christmas.preset.settings.theme.colors });
+    cards.splice(first < 0 ? cards.length : first, 0, {
+        name: "Christmas", colors: Christmas.preset.settings.theme.colors,
+        previewArtwork: Christmas.themeArtwork
+    });
     themeTabRoot.systemPresets = cards;
 }
 ''')
