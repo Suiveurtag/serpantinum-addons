@@ -1297,17 +1297,20 @@ Item {
             Item {
                 id: cell
                 required property var modelData
-                // Captions are Snowhush's plain items. After a toggle the engine republishes its menu and an entry can
-                // report no button type for a moment, so this is decided once (and rechecked shortly after), never
-                // bound: a label once seen as a switch stays a switch.
+                // Disabled, buttonless entries are section captions; disabled checkmarks remain switches.
                 property bool header: false
                 function classify(): void {
                     const name = card.label(cell.modelData);
                     if (cell.modelData.buttonType !== QsMenuButtonType.None) toggles.switches[name] = true;
-                    cell.header = !toggles.switches[name];
+                    if (toggles.switches[name]) cell.header = false;
+                    else cell.header = !cell.modelData.enabled && cell.modelData.buttonType === QsMenuButtonType.None;
                 }
-                Component.onCompleted: { classify(); recheck.start(); }
-                Timer { id: recheck; interval: 600; onTriggered: cell.classify() }
+                Component.onCompleted: classify()
+                Connections {
+                    target: cell.modelData
+                    function onButtonTypeChanged() { Qt.callLater(cell.classify); }
+                    function onEnabledChanged() { Qt.callLater(cell.classify); }
+                }
                 // equal tiny preferred widths: the grid shares its width evenly between the columns
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1

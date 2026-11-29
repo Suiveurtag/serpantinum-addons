@@ -3,7 +3,7 @@ Required Notice: Copyright 2026 Mykhailo Bezruchko (https://github.com/mbezruchk
 License: PolyForm Noncommercial 1.0.0 (https://polyformproject.org/licenses/noncommercial/1.0.0)
 
 diff --git a/core/src/simulation.rs b/core/src/simulation.rs
-index 95bcfad..cb6cd70 100644
+index 95bcfad..4df2ca7 100644
 --- a/core/src/simulation.rs
 +++ b/core/src/simulation.rs
 @@ -1444,7 +1444,11 @@ impl SnowSimulation {
@@ -40,16 +40,6 @@ index 95bcfad..cb6cd70 100644
                      && flake.leaf <= 0.0
                      && self.lands_on_borrowed(hit, flake.position.x, previous_y, flake.position.y, flake.size * flake.size * DEPOSITION * flake.mass)
                  {
-@@ -1502,7 +1508,8 @@ impl SnowSimulation {
-                         self.lay(flake.size, flake.leaf, petal, bulk, flake.position.x, li, turn, flip, flake.velocity.x);
-                     } else {
-                         let layer = &mut self.layers[li];
--                        let amount = flake.size * flake.size * DEPOSITION * flake.mass * layer.fill(column);
-+                        let deposition = if li == 0 { DEPOSITION * 0.4 } else { DEPOSITION };
-+                        let amount = flake.size * flake.size * deposition * flake.mass * layer.fill(column);
-                         layer.deposit(amount, flake.position.x, true, Blend::SNOW);
-                     }
-                     self.air.heights_changed = true;
 diff --git a/linux/src/hyprland.rs b/linux/src/hyprland.rs
 index 2c2eea2..2354b5f 100644
 --- a/linux/src/hyprland.rs
@@ -133,10 +123,15 @@ index 1025835..2b45ea0 100644
          let Some(scene) = &self.scene else { return };
          let cell = scene.terrain.cell as f32;
 diff --git a/linux/src/prefs.rs b/linux/src/prefs.rs
-index 3cf9aa8..e77731a 100644
+index 3cf9aa8..38ba25e 100644
 --- a/linux/src/prefs.rs
 +++ b/linux/src/prefs.rs
-@@ -22,6 +22,9 @@ pub struct Settings {
+@@ -18,10 +18,14 @@ pub struct Settings {
+     pub panel: bool,
+     pub melt: bool,
+     pub snow_on_windows: bool,
++    pub allow_bar_overlap: bool,
+     pub behind_windows: bool,
      /// The snow stays over full-screen apps instead of fading out of their way.
      pub over_full_screen: bool,
      pub show_in_screenshots: bool,
@@ -146,7 +141,7 @@ index 3cf9aa8..e77731a 100644
      /// Unix seconds of the first run, or 0 for an install older than the stamp.
      pub installed_at: u32,
      pub halloween: Choice,
-@@ -45,7 +48,7 @@ pub struct Settings {
+@@ -45,7 +49,7 @@ pub struct Settings {
  impl Settings {
      /// Whether snow settles anywhere.
      pub fn accumulates(&self) -> bool {
@@ -155,7 +150,7 @@ index 3cf9aa8..e77731a 100644
      }
  
      /// Whether the wallpaper is read at all: for the snow lying in it, its depth or both.
-@@ -53,9 +56,10 @@ impl Settings {
+@@ -53,9 +57,10 @@ impl Settings {
          self.wallpaper || self.depth
      }
  
@@ -168,7 +163,7 @@ index 3cf9aa8..e77731a 100644
      }
  
      pub fn load() -> Settings {
-@@ -73,10 +77,13 @@ impl Settings {
+@@ -73,10 +78,14 @@ impl Settings {
              intensity: read("intensity").map(|v| v.clamp(0, 100)).or(stop.map(|i| [0, 25, 50, 75, 50][i])).unwrap_or(if calm { 25 } else { 50 }),
              ground: read("settleGround").map_or(settled, |v| v != 0),
              panel: read("settlePanel").map_or(settled, |v| v != 0),
@@ -177,34 +172,36 @@ index 3cf9aa8..e77731a 100644
 +            bar: read("settleBar").or(read("settlePanel")).map_or(settled, |v| v != 0),
              melt: read("meltSnow").is_none_or(|v| v != 0),
              snow_on_windows: settled && read("snowOnWindows").is_none_or(|v| v != 0),
++            allow_bar_overlap: read("allowBarOverlap").is_none_or(|v| v != 0),
              behind_windows: read("behindWindows").is_some_and(|v| v != 0),
 -            over_full_screen: read("showOverFullScreen").is_some_and(|v| v != 0),
 +            over_full_screen: read("showOverFullScreen").is_none_or(|v| v != 0),
              show_in_screenshots: read("showInScreenshots").is_some_and(|v| v != 0),
              installed_at: stamped.unwrap_or_else(|| if text.is_empty() { now() } else { 0 }),
              halloween: Choice { on: read("halloweenOn").is_some_and(|v| v != 0), skipped: read("halloweenSkipped").unwrap_or(0) },
-@@ -102,7 +109,7 @@ impl Settings {
+@@ -102,7 +111,7 @@ impl Settings {
              .ok()
              .and_then(|text| text.lines().find_map(|line| line.strip_prefix("fightThrows=").and_then(|v| v.trim().parse::<u32>().ok())));
          let text = format!(
 -            "intensity={}\nsettleGround={}\nsettlePanel={}\nmeltSnow={}\nsnowOnWindows={}\nbehindWindows={}\nshowOverFullScreen={}\nshowInScreenshots={}\ninstalledAt={}\nhalloweenOn={}\nhalloweenSkipped={}\nnewYearOn={}\nnewYearSkipped={}\nmode={}\nmixed={}\nmix0={}\nmix1={}\nautumn={}\nperformance={}\nfallingOpacity={}\nsettleWallpaper={}\nwallpaperDepth={}\npictureLevel={}\nfightThrows={}\n",
-+            "intensity={}\nsettleGround={}\nsettlePanel={}\nmeltSnow={}\nsnowOnWindows={}\nbehindWindows={}\nshowOverFullScreen={}\nshowInScreenshots={}\ninstalledAt={}\nhalloweenOn={}\nhalloweenSkipped={}\nnewYearOn={}\nnewYearSkipped={}\nmode={}\nmixed={}\nmix0={}\nmix1={}\nautumn={}\nperformance={}\nfallingOpacity={}\nsettleWallpaper={}\nwallpaperDepth={}\npictureLevel={}\nfightThrows={}\nsettleWidgets={}\nsettleBar={}\n",
++            "intensity={}\nsettleGround={}\nsettlePanel={}\nmeltSnow={}\nsnowOnWindows={}\nbehindWindows={}\nshowOverFullScreen={}\nshowInScreenshots={}\ninstalledAt={}\nhalloweenOn={}\nhalloweenSkipped={}\nnewYearOn={}\nnewYearSkipped={}\nmode={}\nmixed={}\nmix0={}\nmix1={}\nautumn={}\nperformance={}\nfallingOpacity={}\nsettleWallpaper={}\nwallpaperDepth={}\npictureLevel={}\nfightThrows={}\nsettleWidgets={}\nsettleBar={}\nallowBarOverlap={}\n",
              self.intensity,
              self.ground as u32,
              self.panel as u32,
-@@ -126,7 +133,9 @@ impl Settings {
+@@ -126,7 +135,10 @@ impl Settings {
              self.wallpaper as u32,
              self.depth as u32,
              self.picture_level,
 -            self.fight_throws.max(thrown.unwrap_or(0)).min(3)
 +            self.fight_throws.max(thrown.unwrap_or(0)).min(3),
 +            self.widgets as u32,
-+            self.bar as u32
++            self.bar as u32,
++            self.allow_bar_overlap as u32
          );
          let _ = std::fs::create_dir_all(&folder);
          let _ = write_whole(&folder.join("settings"), text.as_bytes());
 diff --git a/linux/src/screen.rs b/linux/src/screen.rs
-index 8a50d25..1c8ff19 100644
+index 8a50d25..f22fbd2 100644
 --- a/linux/src/screen.rs
 +++ b/linux/src/screen.rs
 @@ -12,6 +12,7 @@ use wayland_client::protocol::wl_output::WlOutput;
@@ -224,7 +221,7 @@ index 8a50d25..1c8ff19 100644
      Saver,
  }
  
-@@ -72,10 +73,13 @@ pub struct Screen {
+@@ -72,10 +73,14 @@ pub struct Screen {
      ground_moved: Option<f32>,
      size: (u32, u32),
      last_step: Option<Instant>,
@@ -238,10 +235,11 @@ index 8a50d25..1c8ff19 100644
 +    /// Snow settles on Serpantinum's widgets and on its bar; `panel` covers the rest.
 +    pub widgets: bool,
 +    pub bar: bool,
++    pub allow_bar_overlap: bool,
      surfaces: Vec<WindowSurface>,
      windows_seen: u64,
      windows_changed_at: Instant,
-@@ -142,9 +146,11 @@ impl Screen {
+@@ -142,9 +147,12 @@ impl Screen {
              ground_moved: None,
              size: (bounds.w as u32, bounds.h as u32),
              last_step: None,
@@ -252,10 +250,11 @@ index 8a50d25..1c8ff19 100644
              max_rate: false,
 +            widgets: false,
 +            bar: false,
++            allow_bar_overlap: true,
              surfaces: Vec::new(),
              windows_seen: 0,
              windows_changed_at: Instant::now(),
-@@ -269,6 +275,35 @@ impl Screen {
+@@ -269,6 +277,35 @@ impl Screen {
          Area { x: self.bounds.x + self.margins.3 as f64, y: self.bounds.y + self.margins.0 as f64, w: self.size.0 as f64, h: self.size.1 as f64 }
      }
  
@@ -291,7 +290,7 @@ index 8a50d25..1c8ff19 100644
      /// Steps the snow and draws it if anything visible changed; returns whether it drew.
      /// `report` is KWin's latest, its generation and whether a window is being dragged; the windows in it
      /// only collect snow with `snow_on_windows`, the panel always.
-@@ -287,7 +322,12 @@ impl Screen {
+@@ -287,7 +324,12 @@ impl Screen {
      ) -> Result<bool, String> {
          // The display is off or the overlay hidden, as behind a lock screen: the snow waits there as it does while
          // locked, and a frame now and then asks to be shown again.
@@ -305,7 +304,7 @@ index 8a50d25..1c8ff19 100644
              self.stalled = true;
              self.last_step = None;
              self.next_due = now + STALLED;
-@@ -320,35 +360,24 @@ impl Screen {
+@@ -320,35 +362,24 @@ impl Screen {
              return Ok(false);
          }
  
@@ -355,7 +354,7 @@ index 8a50d25..1c8ff19 100644
      }
  
      /// Draws the snow as it is and asks the compositor to say when it shows it.
-@@ -367,8 +396,10 @@ impl Screen {
+@@ -367,8 +398,10 @@ impl Screen {
              return Ok(false);
          }
          let wl_surface = self.layer.wl_surface();
@@ -368,14 +367,14 @@ index 8a50d25..1c8ff19 100644
          let panel = self.shelf.map(|shelf| {
              // Below the rounded corners only, so snow curling round them stays in front.
              let r = windows::local_rect(&shelf.rect, &self.area());
-@@ -455,14 +486,14 @@ impl Screen {
+@@ -455,14 +488,14 @@ impl Screen {
              self.simulation.forget_closed(|id| windows::exists(report, id));
          }
          let area = self.area();
 -        let listed = if snow_on_windows { report } else { &Report::default() };
 -        let mut surfaces = windows::surfaces(listed, &area, self.shelf.as_ref().filter(|_| self.panel), &self.name);
 +        let mut surfaces = windows::surfaces(report, &area, self.shelf.as_ref().filter(|_| self.panel), &self.name, snow_on_windows,
-+            serpantinum::Settles { panel: self.panel, widgets: self.widgets, bar: self.bar });
++            serpantinum::Settles { panel: self.panel, widgets: self.widgets, bar: self.bar }, self.allow_bar_overlap);
          if report.switching {
              // Windows that came with the new desktop get their snow back once they have slid in; windows on every
              // desktop keep theirs throughout.
@@ -386,7 +385,7 @@ index 8a50d25..1c8ff19 100644
          if surfaces == self.surfaces {
              return;
          }
-@@ -482,15 +513,6 @@ impl Screen {
+@@ -482,15 +515,6 @@ impl Screen {
          self.windows_changed_at = now;
      }
  
@@ -402,7 +401,7 @@ index 8a50d25..1c8ff19 100644
      /// Reads the windows again at the next frame, as when snow on windows comes back on.
      pub fn rewatch(&mut self) {
          self.windows_seen = 0;
-@@ -602,10 +624,14 @@ impl Screen {
+@@ -602,10 +626,14 @@ impl Screen {
          hint: &str,
          now: Instant,
      ) {
@@ -420,7 +419,7 @@ index 8a50d25..1c8ff19 100644
  
 diff --git a/linux/src/serpantinum.rs b/linux/src/serpantinum.rs
 new file mode 100644
-index 0000000..af9de5f
+index 0000000..239d241
 --- /dev/null
 +++ b/linux/src/serpantinum.rs
 @@ -0,0 +1,160 @@
@@ -576,19 +575,19 @@ index 0000000..af9de5f
 +        add_surfaces(&mut report, &surfaces);
 +        assert_eq!(report.windows.len(), 2);
 +        assert_eq!((report.windows[1].x, report.windows[1].y), (-1900.0, 160.0));
-+        assert!(windows::surfaces(&report, &area, None, "test", true, Settles::default()).is_empty());
-+        let bar_only = windows::surfaces(&report, &area, None, "test", false, Settles { bar: true, ..Default::default() });
++        assert!(windows::surfaces(&report, &area, None, "test", true, Settles::default(), true).is_empty());
++        let bar_only = windows::surfaces(&report, &area, None, "test", false, Settles { bar: true, ..Default::default() }, true);
 +        assert_eq!(bar_only.len(), 1);
-+        let ledges = windows::surfaces(&report, &area, None, "test", false, Settles { panel: false, widgets: true, bar: true });
++        let ledges = windows::surfaces(&report, &area, None, "test", false, Settles { panel: false, widgets: true, bar: true }, true);
 +        assert_eq!(ledges.len(), 2);
 +        assert_eq!(ledges[1].corner_radius, 12.0);
 +    }
 +}
 diff --git a/linux/src/snow.rs b/linux/src/snow.rs
-index af2a40c..ba636b0 100644
+index af2a40c..5c8c761 100644
 --- a/linux/src/snow.rs
 +++ b/linux/src/snow.rs
-@@ -36,18 +36,22 @@ use crate::log;
+@@ -36,18 +36,23 @@ use crate::log;
  use crate::picture::PictureSnow;
  use crate::prefs::Settings;
  use crate::render::{Ambient, Gpu};
@@ -608,10 +607,11 @@ index af2a40c..ba636b0 100644
      Panel(bool),
 +    Widgets(bool),
 +    Bar(bool),
++    AllowBarOverlap(bool),
      /// Accumulate's Wallpaper, and Deep Interaction: the snow lying in the wallpaper's picture, and the flakes falling
      /// into its depth.
      Wallpaper(bool),
-@@ -115,6 +119,9 @@ pub struct App {
+@@ -115,6 +120,9 @@ pub struct App {
      quit: bool,
      displays_changed_at: Option<Instant>,
      report: (u64, Option<Arc<Report>>),
@@ -621,7 +621,7 @@ index af2a40c..ba636b0 100644
      /// The display each window's snow belongs to, by name.
      owners: HashMap<WindowId, String>,
      budget: PowerBudget,
-@@ -216,6 +223,9 @@ pub fn run(link: Option<String>) -> Result<(), String> {
+@@ -216,6 +224,9 @@ pub fn run(link: Option<String>) -> Result<(), String> {
          quit: false,
          displays_changed_at: None,
          report: (0, None),
@@ -631,7 +631,7 @@ index af2a40c..ba636b0 100644
          owners: HashMap::new(),
          budget: PowerBudget::Full,
          light: daylight(),
-@@ -245,6 +255,7 @@ pub fn run(link: Option<String>) -> Result<(), String> {
+@@ -245,6 +256,7 @@ pub fn run(link: Option<String>) -> Result<(), String> {
  
          use ksni::blocking::TrayMethods;
          app.tray = Tray::new(settings, commands.clone()).assume_sni_available(true).spawn().inspect_err(|error| log!("tray: {error}")).ok();
@@ -639,7 +639,7 @@ index af2a40c..ba636b0 100644
          watch_lock(&bus, commands);
  
          loop {
-@@ -311,6 +322,12 @@ fn watch_lock(bus: &Bus, commands: calloop::channel::Sender<Command>) {
+@@ -311,6 +323,12 @@ fn watch_lock(bus: &Bus, commands: calloop::channel::Sender<Command>) {
  impl App {
      fn command(&mut self, command: Command) {
          match command {
@@ -652,7 +652,7 @@ index af2a40c..ba636b0 100644
              Command::Quit => self.quit = true,
              Command::Intensity(intensity) => {
                  self.settings.intensity = (intensity * 100.0).round() as u32;
-@@ -334,12 +351,35 @@ impl App {
+@@ -334,11 +352,41 @@ impl App {
              }
              Command::Panel(on) => {
                  self.settings.panel = on;
@@ -664,7 +664,7 @@ index af2a40c..ba636b0 100644
 -                    if windows { screen.rewatch() } else { screen.drop_window_snow() }
 +                    screen.rewatch();
 +                    screen.wake(Instant::now());
-                 });
++                });
 +                self.place_screens();
 +            }
 +            Command::Widgets(on) => {
@@ -687,10 +687,16 @@ index af2a40c..ba636b0 100644
 +                    screen.wake(Instant::now());
 +                });
 +                self.place_screens();
++            }
++            Command::AllowBarOverlap(on) => {
++                self.settings.allow_bar_overlap = on;
++                self.screens.iter_mut().for_each(|screen| {
++                    screen.allow_bar_overlap = on;
++                    screen.rewatch();
+                 });
              }
              Command::Wallpaper(on) => {
-                 self.settings.wallpaper = on;
-@@ -359,11 +399,7 @@ impl App {
+@@ -359,11 +407,7 @@ impl App {
                  self.settings.snow_on_windows = on;
                  let accumulates = self.settings.accumulates();
                  self.screens.iter_mut().for_each(|screen| screen.simulation.accumulates = accumulates);
@@ -703,7 +709,7 @@ index af2a40c..ba636b0 100644
              }
              Command::BehindWindows(on) => {
                  self.settings.behind_windows = on;
-@@ -460,20 +496,33 @@ impl App {
+@@ -460,20 +504,33 @@ impl App {
          if self.locked {
              return Some(chores);
          }
@@ -745,7 +751,7 @@ index af2a40c..ba636b0 100644
              self.place_screens();
              self.hand_over(now);
          }
-@@ -518,11 +567,13 @@ impl App {
+@@ -518,11 +575,13 @@ impl App {
          // The New Year's countdown and midnight by the clock, and how often rockets go up.
          let (celebration, rockets) = if self.new_year {
              let local = light::now();
@@ -761,7 +767,7 @@ index af2a40c..ba636b0 100644
              screen.simulation.celebration = celebration;
              screen.simulation.fireworks_per_minute = rockets;
              // Shown over a full-screen app, the snow reaches the display's edges while the app has put the panels away,
-@@ -580,7 +631,7 @@ impl App {
+@@ -580,7 +639,7 @@ impl App {
      /// with snow on windows off too, since the same answers move the ground with the panels.
      fn tell_demand(&self) {
          let awake = self.screens.iter().any(|screen| !screen.stalled());
@@ -770,7 +776,7 @@ index af2a40c..ba636b0 100644
          let windows = if !awake {
              Demand::Off
          } else if busy {
-@@ -648,13 +699,14 @@ impl App {
+@@ -648,13 +707,14 @@ impl App {
              let Some(info) = self.outputs.info(&output) else { continue };
              let (Some(name), Some(position), Some(size)) = (info.name.clone(), info.logical_position, info.logical_size) else { continue };
              let bounds = Area { x: position.0 as f64, y: position.1 as f64, w: size.0 as f64, h: size.1 as f64 };
@@ -786,16 +792,17 @@ index af2a40c..ba636b0 100644
              log!("display {name}: {bounds:?}, scale {}, {refresh} Hz", info.scale_factor);
              let mut simulation = new_simulation(&bounds, &self.settings, self.budget);
              simulation.set_halloween(self.halloween);
-@@ -670,6 +722,8 @@ impl App {
+@@ -670,6 +730,9 @@ impl App {
              );
              screen.max_rate = self.settings.max_performance;
              screen.panel = self.settings.panel;
 +            screen.widgets = self.settings.widgets;
 +            screen.bar = self.settings.bar;
++            screen.allow_bar_overlap = self.settings.allow_bar_overlap;
              if self.settings.reads_wallpaper() {
                  let picture = PictureSnow::new((&self.compositor, &self.layer_shell, &self.qh), &output, &screen.name);
                  screen.picture = Some(picture);
-@@ -720,7 +774,7 @@ impl App {
+@@ -720,7 +783,7 @@ impl App {
      /// Gives each display about to draw the snow of windows reaching over it that another display keeps.
      fn lend(&mut self, report: &Report, snow_on_windows: bool, now: Instant) {
          for index in 0..self.screens.len() {
@@ -804,7 +811,7 @@ index af2a40c..ba636b0 100644
                  continue;
              }
              let borrowed = if snow_on_windows { self.borrowed(index, report) } else { Vec::new() };
-@@ -792,8 +846,16 @@ impl App {
+@@ -792,8 +855,16 @@ impl App {
      fn place_screens(&mut self) {
          let Some(report) = self.report.1.clone() else { return };
          for screen in &mut self.screens {
@@ -836,10 +843,29 @@ index 2fbc662..f943c4d 100644
      /// Windows on other desktops or activities.
      pub elsewhere: Vec<String>,
 diff --git a/linux/src/tray.rs b/linux/src/tray.rs
-index 20e61d7..1d90c65 100644
+index 20e61d7..cd10632 100644
 --- a/linux/src/tray.rs
 +++ b/linux/src/tray.rs
-@@ -248,6 +248,30 @@ impl ksni::Tray for Tray {
+@@ -224,6 +224,18 @@ impl ksni::Tray for Tray {
+         // Top to bottom, as they lie on the screen. Rain splashes on the ground whatever Ground says, so with only rain
+         // falling it isn't offered.
+         let surfaces = vec![
++            CheckmarkItem {
++                label: tr("surface.overlap").into(),
++                checked: settings.allow_bar_overlap,
++                activate: Box::new(|tray: &mut Tray| {
++                    tray.change(|settings| {
++                        settings.allow_bar_overlap = !settings.allow_bar_overlap;
++                        Command::AllowBarOverlap(settings.allow_bar_overlap)
++                    })
++                }),
++                ..Default::default()
++            }
++            .into(),
+             CheckmarkItem {
+                 label: tr("surface.windows").into(),
+                 checked: settings.snow_on_windows,
+@@ -248,6 +260,30 @@ impl ksni::Tray for Tray {
                  ..Default::default()
              }
              .into(),
@@ -886,7 +912,7 @@ index fc2e09d..0f44222 100644
              found.push((output, wallpaper));
          }
 diff --git a/linux/src/windows.rs b/linux/src/windows.rs
-index e978683..08d3832 100644
+index e978683..f7ede2e 100644
 --- a/linux/src/windows.rs
 +++ b/linux/src/windows.rs
 @@ -7,6 +7,7 @@ use snowhush_core::geometry::Rect;
@@ -902,18 +928,28 @@ index e978683..08d3832 100644
  /// the bottom of `area`, which the overlay covers one logical pixel to one. Windows whose snow belongs to
  /// another display only hide snow here. The shelf comes first: the panel is in front.
 -pub fn surfaces(report: &Report, area: &Area, shelf: Option<&Shelf>, display: &str) -> Vec<WindowSurface> {
-+pub fn surfaces(report: &Report, area: &Area, shelf: Option<&Shelf>, display: &str, on_windows: bool, on_shell: serpantinum::Settles) -> Vec<WindowSurface> {
++pub fn surfaces(report: &Report, area: &Area, shelf: Option<&Shelf>, display: &str, on_windows: bool, on_shell: serpantinum::Settles, allow_overlap: bool) -> Vec<WindowSurface> {
      let (width, height) = (area.w as f32, area.h as f32);
      let mut blockers: Vec<Rect> = Vec::new();
      let mut surfaces = Vec::new();
-@@ -150,11 +151,14 @@ pub fn surfaces(report: &Report, area: &Area, shelf: Option<&Shelf>, display: &s
+@@ -150,11 +151,24 @@ pub fn surfaces(report: &Report, area: &Area, shelf: Option<&Shelf>, display: &s
              blockers.push(frame);
              continue;
          }
 -        let room_above = ((window.y - area.y) as f32 >= 6.0 && frame.max_y() < height) || below_display(report, display, window);
 +        let shell = serpantinum::is_shell(window);
-+        let (room, min_width, min_height) = if shell { (1.0, 32.0, 14.0) } else { (6.0, 80.0, 40.0) };
-+        let room_above = ((window.y - area.y) as f32 >= room && frame.max_y() < height) || below_display(report, display, window);
++        let (room, min_width, min_height) = if shell { (1.0, 32.0, 14.0) } else { (0.0, 80.0, 40.0) };
++        let overlaps_bar = report.windows.iter().any(|bar| {
++            serpantinum::is_shell(bar)
++                && bar.class == "Serpantinum bar"
++                && bar.x < window.x + window.w
++                && bar.x + bar.w > window.x
++                && bar.y < window.y + 48.0
++                && bar.y + bar.h > window.y - 16.0
++        });
++        let room_above = ((window.y - area.y) as f32 >= room && frame.max_y() < height)
++            || (allow_overlap && overlaps_bar)
++            || below_display(report, display, window);
          let on_screen = frame.max_x() > 0.0 && frame.min_x() < width && frame.max_y() > 0.0;
          let fills_screen = frame.width * frame.height >= width * height * 0.9;
          let here = owner(report, window).is_none_or(|owner| owner == display);
@@ -923,7 +959,7 @@ index e978683..08d3832 100644
              let rounded = window.decorated && !window.maximized;
              let radius = window.radius.unwrap_or(if rounded { CORNER_RADIUS } else { 0.0 }).min(frame.width / 2.0).min(frame.height / 2.0);
              let region = Rect { x: frame.x, y: frame.max_y() - radius, width: frame.width, height: 40.0 + radius };
-@@ -195,6 +199,9 @@ pub fn covering<'a>(report: &'a Report, bounds: &Area) -> Option<&'a str> {
+@@ -195,6 +209,9 @@ pub fn covering<'a>(report: &'a Report, bounds: &Area) -> Option<&'a str> {
          return Some("the compositor");
      }
      for window in &report.windows {
@@ -948,12 +984,14 @@ index d5b4277..9a38d66 100644
  "melt.snow" = "Schnee schmilzt";
  "melt.autumn" = "Laub verwelkt";
 diff --git a/locales/en.strings b/locales/en.strings
-index fa24871..d27a581 100644
+index fa24871..7499683 100644
 --- a/locales/en.strings
 +++ b/locales/en.strings
-@@ -23,7 +23,8 @@
+@@ -22,8 +22,10 @@
+ "surface.dock" = "Dock";
  "surface.widgets" = "Widgets";
  "surface.windows" = "Windows";
++"surface.overlap" = "Allow bar overlap";
  "surface.wallpaper" = "Wallpaper";
 -"surface.panel" = "Panel";
 +"surface.panel" = "Shell surfaces";
@@ -976,12 +1014,14 @@ index 12c3e22..886ab48 100644
  "melt.snow" = "Derretir la nieve";
  "melt.autumn" = "Marchitar las hojas";
 diff --git a/locales/fr.strings b/locales/fr.strings
-index 67ebd1b..96f732b 100644
+index 67ebd1b..002bd3a 100644
 --- a/locales/fr.strings
 +++ b/locales/fr.strings
-@@ -19,7 +19,8 @@
+@@ -18,8 +18,10 @@
+ "surface.dock" = "Dock";
  "surface.widgets" = "Widgets";
  "surface.windows" = "Fenêtres";
++"surface.overlap" = "Autoriser le chevauchement";
  "surface.wallpaper" = "Fond";
 -"surface.panel" = "Panneau";
 +"surface.panel" = "Éléments du shell";
