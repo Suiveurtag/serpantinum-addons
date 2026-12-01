@@ -25,6 +25,10 @@ def patch_overlay(text):
             return true;
         }
 """)
+    elif '    Shortcut {\n        sequence: "Escape"\n' in text:
+        escape_block = '    Shortcut {\n        sequence: "Escape"\n        onActivated: {\n            if (root.isColorPickerMode) {'
+        replacement = '    Shortcut {\n        sequence: "Escape"\n        enabled: root.isActive\n        onActivated: {\n            if (captureSettings.opened) {\n                captureSettings.opened = false;\n                return;\n            }\n            if (root.isColorPickerMode) {'
+        text = replace_once(text, escape_block, replacement)
     else:
         text = replace_once(text, 'onActivated: root.deactivate() }',
                             'onActivated: captureSettings.opened ? (captureSettings.opened = false) : root.deactivate() }')

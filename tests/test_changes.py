@@ -143,11 +143,13 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(patched.count('Config.getSetting("addonsV2ColorMode", "matugen")'), 4)
 
     def test_settings_sidebar_resolves_addon_titles(self):
-        text = (installer.QS/'guide/GuideSidebar.qml').read_text()
+        # 2.6.0 names its entries tabDelegate/sub, 2.6.2 subRow.entry: any name gets the fallback.
+        text = ''.join(f'    text: I18n.t("guide.tabs." + ({e}.key || {e}.id).toLowerCase(), {e}.name || {e}.id)\n'
+                       for e in ('tabDelegate.modelData', 'subRow.entry'))
         patched = installer.patch_guide_sidebar(text)
         self.assertEqual(patched, installer.patch_guide_sidebar(patched))
-        self.assertIn('text: popup.resolveTabTitle(', patched)
-        self.assertIn('text: popup.resolveSubtabTitle(', patched)
+        for entry in ('tabDelegate.modelData', 'subRow.entry'):
+            self.assertIn(f'return label && label !== key ? label : ({entry}.name || {entry}.id);', patched)
 
     def test_remove_obsolete_inline_settings(self):
         for prefix in ('//', '--'):

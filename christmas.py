@@ -82,6 +82,11 @@ SWAPS += (CLOCK_OFF,)
 
 
 def patch_floating_strand(text):
+    # Serpantinum 2.6 draws Quick Actions garland bulbs in a shader layer and
+    # no longer exposes the legacy `decor.garlandBulbs` repeater. Its native
+    # garland remains visible while the addon adds its overlay strand.
+    if 'id: wideGarlandLayer' in text and 'decor.garlandBulbs' not in text:
+        return text
     text = insert(text, '            id: garlandCanvas\n', 'strand off', 'visible: !Christmas.present\n')
     text = _swap(text, PANEL_BULBS)
     geometry = ('x: decor.garlandLeftInset; y: decor.garlandHookY; height: 18 * decor.u\n'
@@ -560,7 +565,12 @@ if (Christmas.preset && !themeTabRoot.systemPresets.some(p => p.name === "Christ
 
 def patch_presets_tab(text):
     # Applying the shell's built-in Christmas preset switches the banner on with it.
-    return insert(text, '        Config.replaceSettings(withLocalMachineSettings(withInstalledDockApps(settings)));\n', 'preset banner', '''
+    # Releases move the helpers wrapping `settings` around, so only the call itself identifies the line.
+    lines = re.findall(r'(?m)^[ \t]*Config\.replaceSettings\([^\n]*\bsettings\b[^\n]*\);\n', text)
+    if len(lines) != 1:
+        raise ValueError('Christmas anchor changed: preset banner (Config.replaceSettings)')
+    anchor = lines[0]
+    return insert(text, anchor, 'preset banner', '''
 if (preset.isSystem && preset.name === "Christmas") Christmas.presetApplied();
 ''')
 

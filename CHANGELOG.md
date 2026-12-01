@@ -6,7 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Shell updates no longer break the shell: patches always start from stock files, an addon that no longer fits is skipped instead of stopping the whole install, and the patched shell is compiled in a temporary copy before it replaces anything. If nothing fits, the shell is left stock.
+
+### Added
+- The addons are re-applied automatically after a Serpantinum update and at login (`serpantinum-addons-repair` systemd units, `install.py --repair`), with a notification naming anything skipped.
+- `addons.py` and `doctor` list the skipped addons.
+
 ### Fixed
+- Bar, with Serpantinum 2.6: the actions module (launcher, settings and update buttons) loads again; the update icon can be hidden from the menu editor.
+- Settings and Christmas, with Serpantinum 2.6.2: the addon tabs and the Christmas preset hook follow the new layout.
 - Calendar, with Serpantinum 2.6: the mini calendar of the clock panel has its event dots, day selection and hover effect again, and Esc steps back through the agenda before closing the panel.
 
 ### Changed
