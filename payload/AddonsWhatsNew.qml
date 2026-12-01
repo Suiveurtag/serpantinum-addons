@@ -25,22 +25,43 @@ Item {
         checkProcess.running = true;
     }
 
-    // The Christmas banner is highlighted once after its update: armed here, played the first time the Banners tab shows.
+    // Banners (Christmas, Snow Hush, Clawd, Halloween, Capri) are highlighted once each, the first time they are unseen:
+    // the Banners tab first (bannerPending, until it is opened), then the new banner cards (bannerHighlight).
+    // Seen state lives in addonsV2SeenNew as "banner.<key>", so an update never replays a highlight.
+    readonly property var bannerKeys: ["christmas", "snowhush", "clawd", "night", "capri"]
+    property var highlightKeys: []
     property bool bannerPending: false
     property bool bannerHighlight: false
 
+    function seenIds() {
+        const ids = Config.getSetting("addonsV2SeenNew", []);
+        return Array.isArray(ids) ? ids : [];
+    }
+    function unseenBannerKeys() {
+        const seen = seenIds();
+        return bannerKeys.filter(key => seen.indexOf("banner." + key) === -1);
+    }
+    function bannerIsNew(key) {
+        return root.bannerHighlight && root.highlightKeys.indexOf(key) !== -1;
+    }
     function playBannerHighlight() {
         if (!root.bannerPending) return;
         root.bannerPending = false;
+        root.highlightKeys = root.unseenBannerKeys();
         root.bannerHighlight = true;
         bannerHighlightTimer.restart();
+    }
+    function markBannersSeen(keys) {
+        const seen = seenIds();
+        const added = keys.map(key => "banner." + key).filter(id => seen.indexOf(id) === -1);
+        if (added.length) Config.setSetting("addonsV2SeenNew", seen.concat(added));
     }
 
     function dismiss() {
         if (!root.release) return;
         if (!root.preview) {
             Quickshell.execDetached(["python3", root.helper, "seen", String(root.release.current)]);
-            if (root.release.theme === "christmas") root.bannerPending = true;
+            if (root.release.welcome) Quickshell.execDetached(["python3", root.helper, "welcomed"]);
         }
         root.ready = false;
         root.release = null;
@@ -49,7 +70,11 @@ Item {
     Timer {
         id: bannerHighlightTimer
         interval: 2600
-        onTriggered: root.bannerHighlight = false
+        onTriggered: {
+            root.bannerHighlight = false;
+            root.markBannersSeen(root.highlightKeys);
+            root.highlightKeys = [];
+        }
     }
 
     function apply(text) {
@@ -66,7 +91,10 @@ Item {
         id: startupTimer
         interval: 2600
         running: true
-        onTriggered: root.check(false)
+        onTriggered: {
+            root.bannerPending = root.unseenBannerKeys().length > 0;
+            root.check(false);
+        }
     }
 
     Timer {

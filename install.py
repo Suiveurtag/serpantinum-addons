@@ -624,10 +624,42 @@ LEFT_FACE_UPDATE_COMPONENT = '''    // BEGIN serpantinum-addons-v2 update button
 
         Rectangle {
             anchors.fill: parent
-            visible: !root.iconOnly
+            visible: !root.iconOnly && !Christmas.present
             radius: Math.max(0, ThemeBackend.borderRadius - root.s(2))
             color: Qt.alpha(updateBtn.tone, updateBtn.hovered ? 0.15 : 0.05)
             Behavior on color { ColorAnimation { duration: 200 } }
+        }
+
+        // Christmas banner: the update is a red bauble with a gold cap and a white glyph, for contrast.
+        Item {
+            id: updateBauble
+            anchors.centerIn: parent
+            width: Math.min(parent.width, parent.height) - root.s(4)
+            height: width
+            visible: Christmas.present
+            scale: updateBtn.hovered ? 1.1 : 1.0
+            Behavior on scale { NumberAnimation { duration: 250; easing.type: Easing.OutExpo } }
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                color: ThemeBackend.red
+                border.width: 1
+                border.color: Qt.alpha("#000000", 0.35)
+            }
+            Rectangle {
+                x: parent.width * 0.2; y: parent.height * 0.14
+                width: parent.width * 0.28; height: parent.height * 0.22
+                radius: height / 2
+                color: "#ffffff"
+                opacity: 0.45
+            }
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: -height * 0.5
+                width: parent.width * 0.3; height: parent.height * 0.18
+                radius: 2
+                color: ThemeBackend.yellow
+            }
         }
 
         Text {
@@ -638,7 +670,7 @@ LEFT_FACE_UPDATE_COMPONENT = '''    // BEGIN serpantinum-addons-v2 update button
             font.pixelSize: root.s(root.isCompact ? 16 : 17)
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            color: updateBtn.hovered ? ThemeBackend.text : updateBtn.tone
+            color: Christmas.present ? "#ffffff" : (updateBtn.hovered ? ThemeBackend.text : updateBtn.tone)
             Behavior on color { ColorAnimation { duration: 200 } }
 
             rotation: updateBtn.hovered ? 360 : 0

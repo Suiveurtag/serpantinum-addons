@@ -141,10 +141,10 @@ Item {
 
     FontLoader { id: titleFace; source: "Shrikhand-Regular.ttf" }
 
-    // One-time highlight after the Christmas update (see AddonsWhatsNew.playBannerHighlight).
+    // One-time highlight, the first time this banner is unseen (see AddonsWhatsNew.playBannerHighlight).
     AddonButtonEffect {
         anchors.fill: parent
-        active: AddonsWhatsNew.bannerHighlight
+        active: AddonsWhatsNew.bannerIsNew("snowhush")
         cornerRadius: card.s(ThemeBackend.clampedBorderRadius)
     }
 

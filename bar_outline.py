@@ -66,7 +66,9 @@ MODULE_BLOCK = f'''
     // the style lives in the face (wifiStyle, volStyle, ...), `variant` is empty for those modules
     readonly property string outlineStyle: variant !== "" ? variant : ((faceItem && faceItem[moduleId + "Style"]) || "")
     readonly property bool outlineOnPill: ["classic", "button", "minimal"].indexOf(outlineStyle) !== -1 && !!outlinePill
+    // Only the modules sharing the calendar panel (clock, weather) outline their whole group; network, volume and battery outline themselves.
     readonly property bool outlineOnGroup: !outlineOnPill && isGrouped && !!providedBackdrop && !!providedBackdrop.parent && providedBackdrop.parent.groupIds !== undefined
+        && !!outlinePanel && outlinePanel[0] === "calendar"
     readonly property Item outlineTarget: outlineOnPill ? outlinePill : root
     AddonButtonEffect {{
         parent: root.outlineTarget

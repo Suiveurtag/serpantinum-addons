@@ -382,6 +382,25 @@ ShellOverlayWindow {
                     }
                 }
 
+                // First install only: the card explains the addons, then opens their options.
+                ClickButton {
+                    visible: popup.release.welcome === true
+                    implicitHeight: popup.s(30)
+                    horizontalPadding: popup.s(18)
+                    cornerRadius: ThemeBackend.clampedBorderRadius
+                    buttonText: I18n.t("whatsnew.options", "Open addon options")
+                    buttonIcon: "󰒓"
+                    iconFontSize: popup.s(13)
+                    textFontSize: popup.s(12)
+                    accentColor: popup.accent
+                    textColor: ThemeBackend.crust
+                    enabled: !popup.closing
+                    onClicked: {
+                        Quickshell.execDetached(["bash", Caching.serpantinumDir + "/scripts/settings.sh", "open", "addons"]);
+                        popup.close();
+                    }
+                }
+
                 ClickButton {
                     implicitHeight: popup.s(30)
                     horizontalPadding: popup.s(18)
