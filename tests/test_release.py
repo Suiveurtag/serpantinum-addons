@@ -72,6 +72,47 @@ class Base(unittest.TestCase):
         ar.write_install_state(d)
 
 
+class TestWhatsNew(Base):
+    def notes(self, *versions):
+        releases = [{"version": v, "notes": [{"addon": "Clawd", "text": f"note {v}"}]} for v in versions]
+        ar.state_dir().mkdir(parents=True, exist_ok=True)
+        (ar.state_dir() / "whatsnew.json").write_text(json.dumps({"releases": releases}))
+
+    def test_kinds(self):
+        self.assertEqual([ar.release_kind(v) for v in ("3.0.0", "2.2.0", "2.2.1", "2.2.0-1")],
+                         ["overhaul", "major", "minor", "fix"])
+
+    def test_shown_once_per_update(self):
+        self.notes("2.2.0")
+        self.install(version="2.2.0", previous_version="2.1.4")
+        out = ar.whats_new()
+        self.assertEqual((out["show"], out["kind"], out["previous"]), (True, "major", "2.1.4"))
+        ar.mark_seen("2.2.0")
+        self.assertFalse(ar.whats_new()["show"])
+        self.assertTrue(ar.whats_new(force=True)["show"])
+
+    def test_later_fix_does_not_hide_a_missed_update(self):
+        self.notes("2.2.0-1", "2.2.0", "2.1.4")
+        self.install(version="2.2.0-1", previous_version="2.1.4")
+        out = ar.whats_new()
+        self.assertEqual((out["kind"], out["current"]), ("major", "2.2.0-1"))
+        self.assertEqual(out["groups"], [{"addon": "Clawd", "notes": ["note 2.2.0", "note 2.2.0-1"]}])
+        ar.mark_seen("2.2.0")
+        self.assertEqual(ar.whats_new()["kind"], "fix")
+
+    def test_nothing_for_unreleased_notes_or_rollback(self):
+        self.notes("2.2.0")
+        self.install(version="2.1.4")
+        self.assertFalse(ar.whats_new()["show"])
+        ar.mark_seen("2.2.0")
+        self.assertFalse(ar.whats_new()["show"])
+
+    def test_repository_notes_are_valid(self):
+        releases = json.loads((ROOT / "whatsnew.json").read_text())["releases"]
+        for entry in releases:
+            self.assertEqual(ar.whatsnew_problems(entry), [], entry["version"])
+
+
 class TestVersions(unittest.TestCase):
     def test_parse(self):
         self.assertEqual(ar.parse_version("v2.0.0"), (2, 0, 0))
@@ -84,6 +125,14 @@ class TestVersions(unittest.TestCase):
         self.assertEqual(ar.compare("2.0.1", "2.0.0"), 1)
         self.assertEqual(ar.compare("2.0", "2.0.1"), -1)
         self.assertEqual(ar.compare("2.10.0", "2.9.0"), 1)
+
+    def test_compatibility_revisions(self):
+        for old, new in [("2.1.4", "2.1.4-1"), ("2.1.4-1", "2.1.4-2"),
+                         ("2.1.4-9", "2.1.4-10"), ("2.1.4-99", "2.2.0")]:
+            self.assertGreater(ar.compare_addons(new, old), 0)
+            self.assertLess(ar.compare_addons(old, new), 0)
+        self.assertEqual(ar.addons_version("v2.1.4-1"), "2.1.4-1")
+        self.assertEqual(ar.addons_version("v2.1.4-1/../../main"), "")
 
     def test_compat_status(self):
         c = {"serpantinum": {"min": "2.3.2", "tested": "2.3.2"}}
@@ -153,6 +202,11 @@ class TestCheck(Base):
         self.assertEqual(r["remote"], "2.1.0")
         self.assertEqual(set(r), {"state", "local", "remote", "serpantinum", "compat",
                                   "notes_url", "checked_at", "error"})
+
+    def test_compatibility_revision_is_available(self):
+        self.install(version="2.1.4")
+        result = ar.check(force=True, fetch=make_fetch(release="2.1.4-1"))
+        self.assertEqual((result["state"], result["remote"]), ("available", "2.1.4-1"))
 
     def test_dev(self):
         self.install(channel="dev")

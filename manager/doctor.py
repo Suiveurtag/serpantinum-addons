@@ -177,7 +177,13 @@ def run_checks(rel=None, run=None, which=None, network=True, probe=None,
                                         + (f" ({where})" if where else "")),
                                   e.get("hint") or "Check for an addons update, or open an issue"))
         elif isinstance(data, dict) and (data.get("ok") or rc == 0):
-            out.append(Result("anchors", "Shell patch anchors", OK, "all patches apply"))
+            skipped = data.get("skipped") or []
+            if not skipped:
+                out.append(Result("anchors", "Shell patch anchors", OK, "all patches apply"))
+            for e in skipped:
+                out.append(Result("anchors", "Shell patch anchors", WARN,
+                                  tilde(f"{e.get('label')} skipped: {e.get('reason')}"),
+                                  "The other addons work; check for an addons update, or open an issue"))
         elif rc == 3:
             out.append(Result("anchors", "Shell patch anchors", WARN, "another install is running (locked)"))
         else:

@@ -137,16 +137,10 @@ def patch_left(text):
         if 'property string panel: "" // ' + MARK not in text:
             _once(text, slot, 'ActionsFace menu button')
             text = text.replace(slot, slot.replace('        signal clicked()', '        property string panel: "" // ' + MARK + '\n        signal clicked()'), 1)
-        item = '                readonly property string itemId: modelData\n                slot: index\n'
+        item = '                readonly property string itemId: modelData\n'
         if 'panel: itemId === "launcher"' not in text:
-            wrapped_item = '                readonly property string itemId: menuItem.itemId\n'
-            if text.count(item) == 1:
-                text = text.replace(item, item.replace('                slot: index', '                panel: itemId === "launcher" ? "launcher" : (itemId === "settings" ? "guide" : "") // ' + MARK + '\n                slot: index'), 1)
-            elif text.count(wrapped_item) == 1:
-                text = text.replace(wrapped_item, wrapped_item +
-                                    '                panel: itemId === "launcher" ? "launcher" : (itemId === "settings" ? "guide" : "") // ' + MARK + '\n', 1)
-            else:
-                _once(text, item, 'ActionsFace menu item')
+            _once(text, item, 'ActionsFace menu item')
+            text = text.replace(item, item + '                panel: itemId === "launcher" ? "launcher" : (itemId === "settings" ? "guide" : "") // ' + MARK + '\n', 1)
         marker = '        // BEGIN ' + MARK + ' menu button\n'
         if marker not in text:
             anchor = '        MouseArea {\n            id: iconMouse\n'

@@ -190,7 +190,7 @@ def preflight(ctx) -> Pre:
         except Exception as e:
             pre.release_error = str(e) or e.__class__.__name__
     base = pre.current or local_version()
-    if pre.release and rel.compare(pre.release.get("version"), base) > 0:
+    if pre.release and rel.compare_addons(pre.release.get("version"), base) > 0:
         pre.newer = pre.release.get("version")
     if inst:
         pre.reinstall_needed = (inst.get("serpantinum_version") != ss.get("version")
@@ -491,13 +491,25 @@ def action_install(ctx, mode, pre):
     ctx.phase = "prepare"
     rc, out = ctx.step_run("Checking the shell can be patched", install_py_argv(*flags, "--check", "--json"))
     data = DR.parse_json_output(out)
-    if rc != 0 or (isinstance(data, dict) and data.get("errors")):
-        fail_from_install(ctx, rc, out, data, "The shell cannot be patched")
-    ui.status("ok", "All patches apply")
+    # Nothing fits this shell: the install still runs, to leave it stock after a shell update.
+    disabled = data.get("disabled") if isinstance(data, dict) else None
+    if not disabled:
+        if rc != 0 or (isinstance(data, dict) and data.get("errors")):
+            fail_from_install(ctx, rc, out, data, "The shell cannot be patched")
+        if not (isinstance(data, dict) and data.get("skipped")):
+            ui.status("ok", "All patches apply")
     ctx.phase = "installing"
     label = {"install": "Installing", "update": "Updating", "reinstall": "Reinstalling"}[mode]
     rc, out = ctx.step_run(f"{label} the addons", install_py_argv(*flags, "--json"))
     data = DR.parse_json_output(out)
+    disabled = data.get("disabled") if isinstance(data, dict) else None
+    if disabled:
+        ui.status("warn", "No addon fits this Serpantinum version: the shell was left stock")
+        ui.child(DR.tilde(disabled), "dim")
+        ui.child("They are tried again after the next shell or addons update.", "dim")
+        ctx.phase = "prepare"
+        offer_reload(ctx)
+        return 2
     if rc != 0 or (isinstance(data, dict) and data.get("ok") is False):
         fail_from_install(ctx, rc, out, data, f"{label} failed")
     n = count_changes(data)
@@ -507,6 +519,9 @@ def action_install(ctx, mode, pre):
     ui.child(f"{n} file(s) changed" if n else "no file needed changes (already up to date)")
     if without:
         ui.child("left out: " + ", ".join(without), "dim")
+    for entry in (data.get("skipped") or [] if isinstance(data, dict) else []):
+        ui.status("warn", f"Skipped on this Serpantinum version: {entry.get('label')}")
+        ui.child(DR.tilde(entry.get("reason") or ""), "dim")
     ui.child(f"log: {ctx.log.shown}", "dim")
     ctx.phase = "prepare"
     offer_reload(ctx)

@@ -18,6 +18,9 @@ Item {
     Behavior on slideY { NumberAnimation { duration: 250; easing.type: Easing.OutQuart } }
     transform: Translate { y: root.slideY }
     Behavior on opacity { NumberAnimation { duration: 250 } }
+    // The Christmas update's one-time highlight plays the first time this tab is shown.
+    Component.onCompleted: if (visible) AddonsWhatsNew.playBannerHighlight()
+    onVisibleChanged: if (visible) AddonsWhatsNew.playBannerHighlight()
     // Section divider: a small tracked label with a hairline running to the edge.
     component BannerDivider: RowLayout {
         id: divider

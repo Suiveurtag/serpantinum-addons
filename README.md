@@ -40,7 +40,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/Suiveurtag/serpantinum-a
 
 ## Compatibility
 
-Policy: **always the latest Serpantinum release.** Each addons release records the Serpantinum version it was tested on (as `min` and `tested` in [`compat.json`](compat.json)). A newer Serpantinum only gives a warning; an older one is refused unless you pass `--force`.
+Policy: **always the latest Serpantinum release.** Each addons release records the Serpantinum version it was tested on (as `min` and `tested` in [`compat.json`](compat.json)). A newer Serpantinum only gives a warning (see [Shell updates](#shell-updates)); an older one is refused unless you pass `--force`.
 
 | Component | Requirement |
 | --- | --- |
@@ -48,7 +48,17 @@ Policy: **always the latest Serpantinum release.** Each addons release records t
 | Hyprland | 0.55 or newer, with Lua configuration |
 | Quickshell | 0.3.0 or newer |
 
-After a Serpantinum update the addons must be reinstalled; the shell shows "Reinstall addons" in Settings when needed.
+### Shell updates
+
+Update Serpantinum as usual: the addons follow on their own.
+
+- A systemd user watcher (`serpantinum-addons-repair.path`, plus a check at login) runs as soon as the Serpantinum installer has finished. It re-applies the addons, restarts the shell (a reload would keep old components in memory) and sends a notification.
+- The Serpantinum updater only replaces the files its release changed, so the shell is briefly a mix of new and patched files. Patches are never applied on top of that: every file is first brought back to stock.
+- An addon that no longer fits the new shell is **skipped**; the others are installed. The notification and `addons.py doctor` name it.
+- Before anything reaches the installed shell, the result is compiled with Quickshell in a temporary copy. An addon whose QML does not load is skipped too.
+- If nothing fits, or the result cannot be checked during an automatic repair, the shell is **left stock**. It is tried again after the next update.
+
+`python3 install.py --repair` does the same by hand; its log is in `journalctl --user -u serpantinum-addons-repair`.
 
 ## Prerequisites
 
@@ -78,7 +88,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/Suiveurtag/serpantinum-a
 This opens the terminal manager (`addons.py`). Extra arguments go after `_`, e.g. `... _ update`.
 
 - Missing prerequisites are installed for you (see [Prerequisites](#prerequisites)). If Serpantinum is not installed, its own installer runs first (it is interactive and needs a terminal). `--yes` skips the addons questions, not the prompts of `sudo`, the package manager and the Serpantinum installer.
-- Shell changes are computed first, then applied. An unknown anchor stops the installation **without changing anything**.
+- Everything is built and compiled in a temporary copy first, then applied. An addon that does not fit your Serpantinum version is skipped and named; if none fits, the shell stays stock.
 - Each modified file is backed up (dated) in `~/.local/share/serpantinum-addons-v2/backups/`.
 - A second installation changes no file (idempotent).
 
@@ -89,7 +99,7 @@ This opens the terminal manager (`addons.py`). Extra arguments go after `_`, e.g
 
 ### Reinstall
 
-Needed after each Serpantinum update (Settings shows "Reinstall addons"), or to repair an installation:
+Shell updates are handled automatically (see [Shell updates](#shell-updates)). Reinstall to repair an installation by hand:
 
 ```sh
 python3 addons.py reinstall          # from a clone
@@ -133,7 +143,9 @@ cd serpantinum-addons-v2
 python3 install.py && serpantinum reload
 ```
 
-`python3 install.py --check` reports the state without changing anything (`--json` for machines; exit 0 ok, 2 and 3 for problems).
+`python3 install.py --check` reports the changes and the skipped addons without touching the shell (`--json` for machines; exit 0 ok, even with skipped addons, 2 nothing can be installed, 3 another install is running). `SERPANTINUM_ADDONS_VERIFY=0` turns off the Quickshell compile check.
+
+Patches always start from stock files, so they do not need to cope with earlier addon versions. To add a hook that may break independently, give it its own `run(...)` feature in `build_plan()` (`install.py`).
 
 ## Troubleshooting
 
@@ -145,6 +157,8 @@ python3 install.py && serpantinum reload
 ## Releases and changelog
 
 See [`CHANGELOG.md`](CHANGELOG.md) and the [GitHub Releases](https://github.com/Suiveurtag/serpantinum-addons/releases). Maintainers: [`docs/releasing.md`](docs/releasing.md).
+
+After each addons update, a "What's new" pop-up lists the changes per addon, once.
 
 ---
 
@@ -680,6 +694,7 @@ quickshell -p "$SHELL_QML" ipc call addonDesktopZoom toggle
 quickshell -p "$SHELL_QML" ipc call addonDesktopZoom zoomIn
 quickshell -p "$SHELL_QML" ipc call addonDesktopZoom zoomOut
 quickshell -p "$SHELL_QML" ipc call addonMouseSpotlight toggle
+quickshell -p "$SHELL_QML" ipc call addonsWhatsNew preview # replay the "What's new" pop-up
 quickshell -p "$SHELL_QML" ipc call addonBootIntro play    # also: skip, forget (replay at the next shell start)
 quickshell -p "$SHELL_QML" ipc call addonCalendar toggle   # also: open, newEvent, sync, openEvent <id>
 quickshell -p "$SHELL_QML" ipc call christmas toggle       # also: setEnabled true, setLights warm, setArea windows false, intro, status

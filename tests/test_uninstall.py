@@ -1,8 +1,9 @@
-"""install -> idempotence -> check -> uninstall round trip against a throw-away copy of Serpantinum 2.5.1.
+"""install -> idempotence -> check -> uninstall round trip against a throw-away copy of Serpantinum 2.6.0.
 
 Nothing here touches the real ~/.local/share/serpantinum, ~/.config or ~/.local/state: HOME and every XDG_* /
 SERPANTINUM_* variable points into a temporary directory, and SERPANTINUM_ADDONS_NO_SERVICES keeps systemctl
-and agent hooks out of the picture. The pristine upstream clone is only read.
+and agent hooks out of the picture. The pristine upstream clone is only read. The QML compile check is off, except in the
+tests that are about it.
 """
 import contextlib
 import fcntl
@@ -21,7 +22,8 @@ from unittest import mock
 from test_changes import ROOT, load
 
 CACHE = Path(os.environ.get('SERPANTINUM_UPSTREAM_CACHE') or Path.home()/'.cache/serpantinum-installer')
-COMMIT = '8814d910'
+COMMIT = '058d91ca'
+NEWER = 'e9668de9'   # 2.6.2
 SCREENSHOT_BIND = 'hl.bind("SUPER + SHIFT + S", hl.dsp.exec_cmd("serpantinum screenshot"), { locked = true })\n'
 
 
@@ -40,7 +42,7 @@ def snapshot(folder):
     return {str(p.relative_to(folder)): p.read_bytes() for p in sorted(folder.rglob('*')) if p.is_file()}
 
 
-@unittest.skipUnless(has_pristine(), 'pristine Serpantinum clone (~/.cache/serpantinum-installer at 8814d910) is missing')
+@unittest.skipUnless(has_pristine(), 'pristine Serpantinum clone (~/.cache/serpantinum-installer at 058d91ca) is missing')
 class RoundTripTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -64,13 +66,13 @@ class RoundTripTests(unittest.TestCase):
         self.shell = self.data/'serpantinum'
         shutil.copytree(self.pristine/'src', self.shell/'src')
         (self.state/'serpantinum').mkdir(parents=True)
-        (self.state/'serpantinum/version').write_text('SERPANTINUM_VERSION="2.5.1"\nSERPANTINUM_COMMIT="%s"\n' % COMMIT)
+        (self.state/'serpantinum/version').write_text('SERPANTINUM_VERSION="2.6.0"\nSERPANTINUM_COMMIT="%s"\n' % COMMIT)
         self.keybind_file = self.config/'hypr/config/keybinds.lua'
         self.keybind_file.parent.mkdir(parents=True)
         self.keybind_file.write_text(self.keybinds)
         self.before = snapshot(self.shell/'src')
         env = {'HOME': str(home), 'XDG_DATA_HOME': str(self.data), 'XDG_STATE_HOME': str(self.state), 'XDG_CONFIG_HOME': str(self.config), 'XDG_CACHE_HOME': str(home/'.cache'),
-               'SERPANTINUM_HOME': str(self.shell), 'SERPANTINUM_UPSTREAM_CACHE': str(CACHE), 'SERPANTINUM_ADDONS_NO_SERVICES': '1'}
+               'SERPANTINUM_HOME': str(self.shell), 'SERPANTINUM_UPSTREAM_CACHE': str(CACHE), 'SERPANTINUM_ADDONS_NO_SERVICES': '1', 'SERPANTINUM_ADDONS_VERIFY': '0'}
         patcher = mock.patch.dict(os.environ, env)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -266,18 +268,99 @@ class RoundTripTests(unittest.TestCase):
         self.assertEqual((code, report['ok'], report['compat']), (0, True, 'newer_than_tested'))
         self.assertTrue(report['warnings'])
 
-    def test_anchor_failure_is_an_install_error_and_writes_nothing(self):
-        guide = self.shell/'src/quickshell/guide/IdleTab.qml'
-        guide.write_text(guide.read_text().replace('property bool lockOnSleep', 'property bool lockOnSleepRenamed'))
-        broken = snapshot(self.shell/'src')
+    def test_a_changed_anchor_skips_only_that_addon(self):
+        idle = self.shell/'src/quickshell/guide/IdleTab.qml'
+        idle.write_text(idle.read_text().replace('property var actionIdsList:', 'property var renamedList:'))
+        changed = idle.read_bytes()
         code, report, _ = self.run_json()
-        self.assertEqual((code, report['ok']), (2, False))
-        error = report['errors'][0]
-        self.assertEqual(error['file'], 'guide/IdleTab.qml')
-        self.assertEqual(error['patch'], 'patch_idle_tab')
-        self.assertIn('doctor --report', error['hint'])
-        self.assertEqual(snapshot(self.shell/'src'), broken)
-        self.assertFalse((self.data/'serpantinum-addons-v2').exists())
+        self.assertEqual((code, report['ok'], report['disabled']), (0, True, None))
+        self.assertEqual([e['feature'] for e in report['skipped']], ['idle-awake'])
+        self.assertIn('guide/IdleTab.qml', report['skipped'][0]['reason'])
+        self.assertEqual(idle.read_bytes(), changed)
+        self.assertIn('AddonColorPicker', (self.shell/'src/quickshell/Shell.qml').read_text())
+
+    def test_a_used_shortcut_skips_only_that_shortcut(self):
+        self.keybind_file.write_text(self.keybinds + 'hl.bind("SUPER + SHIFT + Z", mine)\n')
+        code, report, _ = self.run_json()
+        self.assertEqual((code, [e['feature'] for e in report['skipped']]), (0, ['shortcut:zoom']))
+        self.assertIn('AddonDesktopZoom', (self.shell/'src/quickshell/Shell.qml').read_text())
+        self.assertIn('-- BEGIN serpantinum-addons-v2 desktop draw', self.keybind_file.read_text())
+
+    def test_when_nothing_fits_the_installed_shell_goes_back_to_stock(self):
+        self.assertEqual(self.run_cli()[0], 0)
+        with mock.patch.object(self.installer, 'declare', side_effect=ValueError('registry changed')):
+            code, report, _ = self.run_json()
+        self.assertEqual((code, report['ok'], report['disabled']), (2, False, 'registry changed'))
+        self.assertEqual(snapshot(self.shell/'src'), self.before)
+        state = json.loads((self.state/'serpantinum-addons-v2/install.json').read_text())
+        self.assertEqual((state['manifest']['patched'], state['written']), ([], {}))
+        self.assertIsNone(self.installer.repair_shell(quiet=True, settle=0))   # no retry loop on the same version
+        self.assertEqual(self.run_cli()[0], 0)
+
+    def update_shell(self):
+        """What the Serpantinum updater does: copy the files the new release changed, nothing else."""
+        names = lambda kinds: git('diff', '--name-only', '--no-renames', '--diff-filter=' + kinds, COMMIT, NEWER, '--', 'src').decode().split()
+        for name in names('D'):
+            (self.shell/name).unlink(missing_ok=True)
+        for name in names('AM'):
+            (self.shell/name).parent.mkdir(parents=True, exist_ok=True)
+            (self.shell/name).write_bytes(git('show', f'{NEWER}:{name}'))
+        (self.state/'serpantinum/version').write_text('SERPANTINUM_VERSION="2.6.2"\nSERPANTINUM_COMMIT="%s"\n' % NEWER)
+
+    def test_repair_after_a_shell_update_matches_a_fresh_install(self):
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertIsNone(self.installer.repair_shell(quiet=True, settle=0))
+        self.update_shell()
+        report = self.installer.repair_shell(quiet=True, settle=0)
+        self.assertIsNone(report['disabled'])
+        repaired = snapshot(self.shell/'src/quickshell')
+        shutil.rmtree(self.shell)
+        shutil.rmtree(self.state/'serpantinum-addons-v2')
+        shutil.rmtree(self.data/'serpantinum-addons-v2')
+        shutil.copytree(self.pristine/'src', self.shell/'src')
+        self.update_shell()
+        self.assertEqual(self.run_cli('--force')[0], 0)
+        self.assertEqual(repaired, snapshot(self.shell/'src/quickshell'))
+
+    def test_repair_restores_files_a_reinstalled_shell_replaced(self):
+        self.assertEqual(self.run_cli()[0], 0)
+        installed = snapshot(self.shell/'src')
+        shutil.rmtree(self.shell)
+        shutil.copytree(self.pristine/'src', self.shell/'src')
+        self.assertIsNotNone(self.installer.repair_shell(quiet=True, settle=0))
+        self.assertEqual(snapshot(self.shell/'src'), installed)
+
+    def test_reinstall_works_offline_from_the_saved_originals(self):
+        self.assertEqual(self.run_cli()[0], 0)
+        with mock.patch.dict(os.environ, {'SERPANTINUM_UPSTREAM_CACHE': str(self.root/'missing')}), \
+                mock.patch.object(self.installer.urllib.request, 'urlopen', side_effect=OSError('offline')):
+            code, report, _ = self.run_json()
+        self.assertEqual((code, report['changes']), (0, 0))
+
+    def test_an_install_from_an_older_release_is_rebuilt_from_stock(self):
+        self.assertEqual(self.run_cli()[0], 0)
+        installed = snapshot(self.shell/'src')
+        path = self.state/'serpantinum-addons-v2/install.json'
+        state = json.loads(path.read_text())
+        del state['written']
+        path.write_text(json.dumps(state))
+        shutil.rmtree(self.data/'serpantinum-addons-v2/pristine')
+        guide = self.shell/'src/quickshell/guide/GuidePopup.qml'
+        guide.write_text(guide.read_text().replace('name: "Monitors"', 'name: "Stale"'))
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertEqual(snapshot(self.shell/'src'), installed)
+
+    @unittest.skipUnless(shutil.which('quickshell') and os.environ.get('WAYLAND_DISPLAY'), 'needs Quickshell in a Wayland session')
+    def test_a_patch_that_does_not_load_is_left_out(self):
+        real, session = self.installer.patch_network, os.environ['XDG_RUNTIME_DIR']
+        broken = lambda text: real(text).replace('    DnsControl {\n', '    DnsControl {\n        notAProperty: 1\n')
+        with mock.patch.dict(os.environ, {'SERPANTINUM_ADDONS_VERIFY': '1', 'XDG_RUNTIME_DIR': session}), \
+                mock.patch.object(self.installer, 'patch_network', broken):
+            code, report, _ = self.run_json()
+        self.assertEqual((code, report['disabled']), (0, None))
+        self.assertEqual([e['feature'] for e in report['skipped']], ['dns'], report['skipped'])
+        self.assertIn('notAProperty', report['skipped'][0]['reason'])
+        self.assertNotIn('notAProperty', (self.shell/'src/quickshell/network/NetworkPopup.qml').read_text())
 
     def test_lock_held_by_another_install_exits_3(self):
         lock = self.state/'serpantinum-addons-v2/install.lock'
@@ -299,7 +382,7 @@ class RoundTripTests(unittest.TestCase):
         self.assertGreater(report['changes'], 0)
         self.assertEqual(report['errors'], [])
         self.assertEqual(report['compat'], 'ok')
-        self.assertEqual({k: report['serpantinum'][k] for k in ('version', 'commit')}, {'version': '2.5.1', 'commit': COMMIT})
+        self.assertEqual({k: report['serpantinum'][k] for k in ('version', 'commit')}, {'version': '2.6.0', 'commit': COMMIT})
         self.assertEqual(snapshot(self.shell/'src'), self.before)
         self.assertEqual(self.keybind_file.read_text(), self.keybinds)
         self.assertFalse((self.data/'serpantinum-addons-v2').exists())

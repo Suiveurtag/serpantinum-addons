@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cut an addons release: validate, stamp compat.json + VERSION, commit, tag, push, gh release.
 
-Usage: python3 scripts/release.py X.Y.Z [--dry-run] [--skip-tests] [--from-unreleased]
+Usage: python3 scripts/release.py X.Y.Z[-N] [--dry-run] [--skip-tests] [--from-unreleased]
 Needs git and gh (authenticated). Never force-pushes.
 """
 import argparse
@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import addons_release as ar  # noqa: E402
 
-SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:-[1-9]\d*)?$")
 DRY = False
 PROBLEMS = []
 
@@ -52,6 +52,13 @@ def changelog_section(text, version):
     return m.group(0).rstrip() + "\n" if m else None
 
 
+def add_entry(text, entry):
+    """whatsnew.json with `entry` as its newest release."""
+    data = json.loads(text)
+    data["releases"].insert(0, entry)
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+
 def main():
     global DRY
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -70,12 +77,12 @@ def main():
     # 1. version
     current = (ROOT / "VERSION").read_text().strip()
     if not SEMVER.match(v):
-        fail(f"'{a.version}' is not a valid X.Y.Z version")
-    elif ar.compare(v, current) == 0 and not subprocess.run(
+        fail(f"'{a.version}' is not a valid X.Y.Z or X.Y.Z-N version")
+    elif ar.compare_addons(v, current) == 0 and not subprocess.run(
             ["git", "rev-parse", "-q", "--verify", f"refs/tags/v{v}"], cwd=ROOT,
             capture_output=True).returncode == 0:
         ok(f"version {v} (first release of the current VERSION, tag v{v} does not exist yet)")
-    elif ar.compare(v, current) <= 0:
+    elif ar.compare_addons(v, current) <= 0:
         fail(f"{v} is not greater than current VERSION {current}", "pick a higher version")
     else:
         ok(f"version {current} -> {v}")
@@ -94,7 +101,18 @@ def main():
     if run(["git", "tag", "-l", tag], mutating=False).stdout.strip():
         fail(f"tag {tag} already exists")
 
-    # 3. changelog
+    # 3. serpantinum version
+    sv = ar.serpantinum_state().get("version")
+    if not sv:
+        fail("cannot read the installed Serpantinum version",
+             "install Serpantinum (~/.local/state/serpantinum/version must exist)")
+        sv = "<serpantinum-version>"
+    else:
+        ok(f"installed Serpantinum {sv} (will be stamped as min = tested)")
+    automatic = SEMVER.match(v) and ar.release_kind(v) == "fix"
+    compatibility = f"Compatibility with Serpantinum {sv}."
+
+    # 4. changelog
     cl_path = ROOT / "CHANGELOG.md"
     cl = cl_path.read_text()
     new_cl = None
@@ -106,13 +124,39 @@ def main():
             today = datetime.date.today().isoformat()
             new_cl = cl.replace(m.group(0).split("\n", 1)[0], f"## [{v}] - {today}", 1)
             ok(f"CHANGELOG.md: [Unreleased] -> [{v}] - {today}")
+        elif automatic:
+            today = datetime.date.today().isoformat()
+            section = f"## [{v}] - {today}\n\n### Fixed\n- {compatibility}\n\n"
+            first = re.search(r"^## \[(?!Unreleased)", cl, re.M)
+            at = first.start() if first else len(cl)
+            new_cl = cl[:at] + section + cl[at:]
+            ok(f"CHANGELOG.md: automatic [{v}] section")
         elif m and m.group(1).strip():
             fail(f"CHANGELOG.md has no [{v}] section but has Unreleased content",
                  "rename it by hand or pass --from-unreleased")
         else:
             fail(f"CHANGELOG.md has no [{v}] section", f"add '## [{v}] - YYYY-MM-DD' with the notes")
 
-    # 4. tests
+    # 5. "What's new" pop-up notes
+    wpath = ROOT / "whatsnew.json"
+    new_notes = None
+    try:
+        text = wpath.read_text(encoding="utf-8")
+        entries = [e for e in json.loads(text)["releases"] if e.get("version") == v]
+        if not entries and automatic:
+            new_notes = add_entry(text, {"version": v, "notes": [{"addon": "All addons", "text": compatibility}]})
+            ok(f"whatsnew.json: automatic [{v}] entry")
+        elif not entries:
+            fail(f"whatsnew.json has no entry for {v}",
+                 "write the pop-up notes from the changelog section (docs/releasing.md)")
+        elif ar.whatsnew_problems(entries[0]):
+            fail(f"whatsnew.json entry {v}: " + "; ".join(ar.whatsnew_problems(entries[0])))
+        else:
+            ok(f"whatsnew.json has the [{v}] pop-up notes ({ar.release_kind(v)} release)")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        fail(f"whatsnew.json is unreadable: {error}")
+
+    # 6. tests
     if a.skip_tests:
         ok("tests skipped (--skip-tests)")
     else:
@@ -124,22 +168,13 @@ def main():
             run(cmd)
             ok("tests passed")
 
-    # 5. serpantinum version
-    sv = ar.serpantinum_state().get("version")
-    if not sv:
-        fail("cannot read the installed Serpantinum version",
-             "install Serpantinum (~/.local/state/serpantinum/version must exist)")
-        sv = "<serpantinum-version>"
-    else:
-        ok(f"installed Serpantinum {sv} (will be stamped as min = tested)")
-
-    # 6. gh check (before any file changes)
+    # 7. gh check (before any file changes)
     if not DRY:
         gh = run(["gh", "auth", "status"], mutating=False) if _has("gh") else None
         if gh is None:
             fail("gh is not installed", "install GitHub CLI, then 'gh auth login'")
 
-    # 7. file changes
+    # 8. file changes
     cpath = ROOT / "compat.json"
     compat = json.loads(cpath.read_text())
     compat.setdefault("serpantinum", {}).update({"min": sv, "tested": sv})
@@ -148,15 +183,19 @@ def main():
     print(f"  compat.json: serpantinum.min = tested = {sv}")
     print(f"  VERSION: {current} -> {v}")
     if new_cl:
-        print("  CHANGELOG.md: rename [Unreleased]")
+        print("  CHANGELOG.md: new release section")
+    if new_notes:
+        print("  whatsnew.json: new entry")
     if not DRY:
         cpath.write_text(compat_txt)
         (ROOT / "VERSION").write_text(v + "\n")
         if new_cl:
             cl_path.write_text(new_cl)
+        if new_notes:
+            wpath.write_text(new_notes, encoding="utf-8")
         cl = new_cl or cl
 
-    # 8. release notes
+    # 9. release notes
     notes = changelog_section(new_cl or cl, v) or f"## [{v}]\n"
     if DRY:
         print(f"\nRelease notes would be:\n---\n{notes}---")
@@ -167,7 +206,7 @@ def main():
         tf.close()
         notes_file = tf.name
 
-    # 9. git + gh
+    # 10. git + gh
     print("\nCommands:")
     run(["git", "commit", "-am", f"release: {tag}"])
     run(["git", "tag", "-a", tag, "-m", f"Serpantinum addons {tag}"])

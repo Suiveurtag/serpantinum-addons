@@ -1,0 +1,18 @@
+{
+  "releases": [
+    {
+      "version": "2.2.0",
+      "title": "Christmas update",
+      "theme": "christmas",
+      "notes": [
+        {"addon": "Christmas", "text": "A new seasonal banner in Addons groups every Christmas effect of Serpantinum and the addons: fairy lights on the bar and widgets, a lit pine arch on the clock panel, launcher baubles, a fireplace in the system panel and more"},
+        {"addon": "Snow Hush", "text": "Snow Hush arrives with snow, rain, autumn and festive effects over your shell"},
+        {"addon": "Calendar", "text": "Google Calendar and iCal: a day stream under the clock panel, a full agenda (Super+G), event editor, reminders and offline edits"},
+        {"addon": "Clawd", "text": "Throw him across the screen, catch him in mid-air and watch the knock-outs"},
+        {"addon": "All addons", "text": "A large optimization of the animations, for a smooth frame rate"},
+        {"addon": "All addons", "text": "A Serpantinum update no longer breaks the shell: the addons re-apply themselves and name anything skipped"},
+        {"addon": "All addons", "text": "Bug fixes and adjustments"}
+      ]
+    }
+  ]
+}

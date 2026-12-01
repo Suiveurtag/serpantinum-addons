@@ -2,10 +2,13 @@
 """Install only v2 addons, preserving upstream files and unrelated v1 work.
 
 Usage: install.py [--without-halloween|--without-christmas|--without-capri|--without-clawd|--without-tokens|--without-calendar|--without-beamer]
-                  [--check] [--json] [--force] | --uninstall [--purge]
-Exit codes: 0 ok, 2 incompatible Serpantinum version or patch/anchor error, 3 another install is running.
+                  [--check] [--json] [--force] | --repair | --uninstall [--purge]
+An addon that no longer fits the installed shell is skipped; the others are installed.
+Exit codes: 0 ok (possibly with skipped addons), 2 nothing could be installed, 3 another install is running.
 """
 import argparse
+import contextlib
+import difflib
 import textwrap
 import fcntl
 import hashlib
@@ -19,6 +22,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import agenda
@@ -26,6 +30,9 @@ import animation_perf
 import capri
 import capture_settings
 import christmas
+import pristine
+import repair
+import verify
 import clawd
 import bar_outline
 import bootintro
@@ -57,12 +64,18 @@ release = _load('addons_release', SOURCE/'scripts/addons_release.py')
 
 def configure_paths():
     """Resolve every side-effecting location from the environment (HOME, XDG_*, SERPANTINUM_HOME) at call time."""
-    global HOME, DATA, CONFIG, QS, DEPLOY
+    global HOME, DATA, CONFIG, QS, LIVE_QS, DEPLOY
     HOME = Path.home()
     DATA = Path(os.environ.get('XDG_DATA_HOME') or HOME/'.local/share')
     CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or HOME/'.config')
     QS = Path(os.environ.get('SERPANTINUM_HOME') or DATA/'serpantinum')/'src/quickshell'
     DEPLOY = DATA/'serpantinum-addons-v2'
+    LIVE_QS = None
+
+
+def shell_qml():
+    """The Shell.qml that keybinds call: always the installed one, even while patches are staged in a copy."""
+    return (LIVE_QS or QS)/'Shell.qml'
 
 
 configure_paths()
@@ -171,9 +184,9 @@ def patch_guide(text):
             ]
         },'''
     # v2.2.8 moved guide navigation and content into a model-driven loader.
-    # Serpantinum 2.6.2 keeps the source list as tabsDefinition and derives
-    # tabsModel from it; patch either source model so upstream still owns the UI.
-    if re.search(r'\b(?:readonly\s+)?property\s+var\s+(?:tabsModel|tabsDefinition)\s*:\s*\[', text):
+    # Register addon tabs in that model so upstream handles the sidebar and content.
+    # 2.6.1 renamed the literal list to tabsDefinition and derives tabsModel from it.
+    if re.search(r'property var tabs(?:Model|Definition): \[', text):
         if addons_entry in text:
             text = text.replace(addons_entry, addons_entry_with_subtabs, 1)
         if '// BEGIN serpantinum-addons-v2 tabs' not in text:
@@ -300,45 +313,17 @@ def patch_guide(text):
 
 
 def patch_guide_sidebar(text):
-    subtab_id = 'sub' if 'id: sub\n' in text else 'subtabItem'
-    changes = [
-        (
-            'text: I18n.t("guide.tabs." + (tabDelegate.modelData.key || tabDelegate.modelData.id).toLowerCase(), tabDelegate.modelData.name || tabDelegate.modelData.id)',
-            'text: popup.resolveTabTitle(tabDelegate.modelData.key || tabDelegate.modelData.id)',
-            'text: popup.resolveTabTitle(tabDelegate.modelData.key || tabDelegate.modelData.id)' in text,
-        ),
-        (
-            f'text: I18n.t("guide.tabs." + ({subtab_id}.modelData.key || {subtab_id}.modelData.id).toLowerCase(), {subtab_id}.modelData.name || {subtab_id}.modelData.id)',
-            f'text: popup.resolveSubtabTitle(tabDelegate.modelData.key || tabDelegate.modelData.id, {subtab_id}.modelData.key || {subtab_id}.modelData.id)',
-            f'text: popup.resolveSubtabTitle(tabDelegate.modelData.key || tabDelegate.modelData.id, {subtab_id}.modelData.key || {subtab_id}.modelData.id)' in text,
-        ),
-    ]
-    for old, new, already_patched in changes:
-        if old in text:
-            text = text.replace(old, new, 1)
-        elif not already_patched and not ('subtabItem.modelData.key' in old and 'subRow.entry.key' in text):
-            raise InstallError('Guide sidebar title anchor changed')
-
-    # Serpantinum 2.6.2 moved subtab labels into the reusable SubRow component.
-    # Give each row its owning tab so labels still resolve through the guide model.
-    old_subrow_title = 'text: I18n.t("guide.tabs." + (subRow.entry.key || subRow.entry.id).toLowerCase(), subRow.entry.name || subRow.entry.id)'
-    new_subrow_title = 'text: popup.resolveSubtabTitle(subRow.parentTabKey, subRow.entry.key || subRow.entry.id)'
-    if old_subrow_title in text:
-        entry_anchor = '        property var entry\n        property bool isCurrent: false'
-        if text.count(entry_anchor) != 1:
-            raise InstallError('Guide sidebar subrow property anchor changed')
-        text = text.replace(entry_anchor,
-                            '        property var entry\n        property string parentTabKey: ""\n        property bool isCurrent: false', 1)
-        row_anchor = '                                            entry: subBlock.entry\n'
-        child_anchor = '                                                        entry: modelData\n'
-        if text.count(row_anchor) != 1 or text.count(child_anchor) != 1:
-            raise InstallError('Guide sidebar subrow owner anchor changed')
-        text = text.replace(row_anchor, row_anchor + '                                            parentTabKey: tabDelegate.modelData.key || tabDelegate.modelData.id\n', 1)
-        text = text.replace(child_anchor, child_anchor + '                                                        parentTabKey: tabDelegate.modelData.key || tabDelegate.modelData.id\n', 1)
-        text = text.replace(old_subrow_title, new_subrow_title, 1)
-    elif new_subrow_title not in text:
-        raise InstallError('Guide sidebar subrow title anchor changed')
-    return text
+    """Addon tabs have no translation key: show their name instead. I18n.t's second argument is not a fallback."""
+    def label(match):
+        indent, entry = match['indent'], match['entry']
+        return (f'{indent}text: {{\n'
+                f'{indent}    const key = "guide.tabs." + ({entry}.key || {entry}.id).toLowerCase();\n'
+                f'{indent}    const label = I18n.t(key);\n'
+                f'{indent}    return label && label !== key ? label : ({entry}.name || {entry}.id);\n'
+                f'{indent}}}')
+    # Whatever the sidebar calls the entry it is drawing (tabDelegate.modelData, subtabItem.modelData, subRow.entry...).
+    return re.sub(r'(?m)^(?P<indent>[ \t]*)text: I18n\.t\("guide\.tabs\." \+ \((?P<entry>[\w.]+)\.key \|\| (?P=entry)\.id\)\.toLowerCase\(\), '
+                  r'(?P=entry)\.name \|\| (?P=entry)\.id\)$', label, text)
 
 
 def patch_idle_tab(text):
@@ -711,43 +696,9 @@ LEFT_FACE_UPDATE_ITEM = '''        // BEGIN serpantinum-addons-v2 update button
 
 
 def patch_left_face(text):
-    if "// serpantinum-addons-v2 ordered update delegate" in text:
-        text = text.replace('''                id: menuItem
-                required property string modelData
-                readonly property string itemId: modelData
-''', '''                id: menuItem
-                required property string modelData
-                required property int index
-                readonly property string itemId: modelData
-''', 1)
-        text = text.replace('''                id: menuItem
-                required property string modelData
-                required property int index
-                readonly property string itemId: modelData
-                panel: itemId === "launcher"''', '''                id: normalButton
-                required property string modelData
-                required property int index
-                modelData: menuItem.itemId
-                index: menuItem.index
-                readonly property string itemId: menuItem.itemId
-                panel: itemId === "launcher"''', 1)
-        text = text.replace('''                id: normalButton
-                modelData: menuItem.itemId
-                index: menuItem.index
-                readonly property string itemId: menuItem.itemId
-''', '''                id: normalButton
-                required property string modelData
-                required property int index
-                modelData: menuItem.itemId
-                index: menuItem.index
-                readonly property string itemId: menuItem.itemId
-''', 1)
-        text = text.replace('                id: normalButton\n                modelData: menuItem.modelData\n                index: menuItem.index\n                readonly property string itemId: menuItem.itemId\n',
-                            '                id: normalButton\n                readonly property string itemId: menuItem.itemId\n', 1)
-        text = text.replace('                slot: index\n', '                slot: menuItem.index\n', 1)
-        text = text.replace('                slotId: modelData\n', '                slotId: menuItem.itemId\n', 1)
-        return text
     import re
+    if '// BEGIN serpantinum-addons-v2 update item\n' in text:
+        return text
     pattern = re.compile(r'(?m)^[ \t]*// BEGIN serpantinum-addons-v2 update button\n.*?^[ \t]*// END serpantinum-addons-v2 update button\n\n?', re.S)
     text = pattern.sub('', text)
     component_anchor = '    AxisFlow {\n'
@@ -759,18 +710,33 @@ def patch_left_face(text):
     text = text.replace(component_anchor, LEFT_FACE_UPDATE_COMPONENT + component_anchor, 1)
     if item_anchor == legacy_item_anchor:
         return text.replace(item_anchor, LEFT_FACE_UPDATE_ITEM + item_anchor, 1)
-    # The new menu uses one delegate per ordered item. Keep the update button in
-    # that same repeater, so its position follows the editor.
-    start = text.index('            MenuButton {\n                id: menuItem\n', text.index(repeater_anchor))
-    end = text.index('\n            }\n        }\n    }', start) + len('\n            }')
-    original = text[start:end]
-    normal = original.replace('id: menuItem\n                required property string modelData\n                required property int index\n                readonly property string itemId: modelData', 'id: normalButton\n                readonly property string itemId: menuItem.itemId', 1)
-    normal = normal.replace('                slot: index\n', '                slot: menuItem.index\n', 1)
-    normal = normal.replace('                slotId: modelData\n', '                slotId: menuItem.itemId\n', 1)
-    update = LEFT_FACE_UPDATE_ITEM.split('        UpdateButton {\n', 1)[1].split('\n        }\n', 1)[0]
-    update = update.replace('            visible: root.showUpdate && (root.isPreview || root.updateState !== "")\n', '')
-    delegate = ("            // serpantinum-addons-v2 ordered update delegate\n            Item {\n                id: menuItem\n                required property string modelData\n                required property int index\n                readonly property string itemId: modelData\n                width: root.isVertical ? root.s(root.isCompact ? 28 : 30) : root.s(root.isCompact ? 30 : 32)\n                height: root.s(root.isCompact ? 28 : 30)\n                visible: itemId !== \"update\" || root.isPreview || root.updateState !== \"\"\n                Loader { anchors.fill: parent; sourceComponent: menuItem.itemId === \"update\" ? updateComponent : normalComponent }\n                Component {\n                    id: normalComponent\n" + normal + "\n                }\n                Component {\n                    id: updateComponent\n                    UpdateButton {\n" + update + "\n                    }\n                }\n            }")
-    text = text[:start] + delegate + text[end:]
+    # One delegate per ordered menu item: the "update" entry is that same delegate with the update button drawn over
+    # it, so it keeps its place in the editor and everything the shell gives its menu buttons.
+    id_anchor = '                readonly property string itemId: modelData\n'
+    glyph_anchor = '                glyph: BarModuleRegistry.menuItemIcon(itemId)\n'
+    if text.count(id_anchor) != 1 or text.count(glyph_anchor) != 1:
+        raise InstallError('Left menu delegate changed; the update button cannot be placed')
+    block = """                // BEGIN serpantinum-addons-v2 update item
+                visible: itemId !== "update" || root.isPreview || root.updateState !== ""
+                UpdateButton {
+                    anchors.fill: parent
+                    z: 10
+                    visible: menuItem.itemId === "update"
+                    glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰇚"
+                    tone: root.updateShown === "serpantinum" ? ThemeBackend.green : ThemeBackend.peach
+                    onClicked: if (!root.isPreview) {
+                        let dir = (typeof Caching !== "undefined" && Caching.serpantinumDir) ? Caching.serpantinumDir : "";
+                        let args = "open settings about";
+                        let cmd = (dir ? ("if [ -f '" + dir + "/scripts/qs_manager.sh' ]; then bash '" + dir + "/scripts/qs_manager.sh' " + args + "; else ") : "")
+                            + "if command -v serpantinum >/dev/null 2>&1; then serpantinum msg " + args + "; elif command -v qs_manager.sh >/dev/null 2>&1; then qs_manager.sh " + args + "; fi"
+                            + (dir ? "; fi" : "");
+                        Quickshell.execDetached(["bash", "-c", cmd]);
+                    }
+                }
+                // END serpantinum-addons-v2 update item
+"""
+    text = text.replace(glyph_anchor, '                glyph: itemId === "update" ? "" : BarModuleRegistry.menuItemIcon(itemId)\n', 1)
+    text = text.replace(id_anchor, id_anchor + block, 1)
     return text.replace('readonly property int menuCount: menuItems ? menuItems.length : 0', 'readonly property int menuCount: menuItems ? menuItems.filter(id => id !== "update" || isPreview || updateState !== "").length : 0', 1)
 
 
@@ -853,14 +819,24 @@ def patch_bar_menu_card(text):
         text = insert_update_setting(text, preview_anchor, UPDATE_SETTING_PROPERTY_CARD, after=True)
         row_anchor = '                card.tab.setMenuShowLauncher(c);\n            }\n        }\n    }\n'
     else:
-        text = insert_update_setting(text, '            property var menuItems: tab.menuItems\n', UPDATE_SETTING_PROPERTY_CARD, after=True)
-        text = text.replace('label: I18n.t("guide.bar.menu.items." + (id === "nightlight" ? "night_light" : id))', 'label: id === "update" ? I18n.t("guide.bar.menu.items.update", "Update") : I18n.t("guide.bar.menu.items." + (id === "nightlight" ? "night_light" : id))')
-        return text
+        # Serpantinum 2.5+ lists the menu items itself; only the added one needs a label. The expression naming the
+        # stock items grows with each release, so anchor on how it starts.
+        if 'label: id === "update" ? "Update" : ' in text:
+            return text
+        label = re.compile(r'label: (?=I18n\.t\("guide\.bar\.menu\.items\." \+)')
+        if len(label.findall(text)) != 1:
+            raise InstallError('Bar menu item label changed; the update item cannot be named')
+        return label.sub('label: id === "update" ? "Update" : ', text)
     return insert_update_setting(text, row_anchor, UPDATE_SETTING_ROW_CARD, after=True)
 
 
 def patch_bar_modules_settings(text):
     text = strip_update_setting(text)
+    # Once the menu has been edited, a removed update item stays removed.
+    if '    function setMenuItems(list) {\n' in text and 'current.menuItemsUpdateMigrated = true;' not in text:
+        if text.count('        current.menuItems = list;\n') != 1:
+            raise InstallError('Bar menu items setter changed')
+        text = text.replace('        current.menuItems = list;\n', '        current.menuItems = list;\n        current.menuItemsUpdateMigrated = true;\n', 1)
     # Serpantinum 2.6 consolidated menu settings; the legacy wifiStyle setter no longer exists.
     # Preserve the native settings model rather than failing the entire addon deployment.
     if '    property string wifiStyle: {\n' not in text or '    function setWifiStyle(styleName) {\n' not in text:
@@ -870,8 +846,6 @@ def patch_bar_modules_settings(text):
     if text.count(load_anchor) != 1:
         load_anchor = '        barModulesRoot.menuItems = BarModuleRegistry.menuItemsFromSettings(bs);\n'
     text = insert_update_setting(text, load_anchor, UPDATE_SETTING_LOAD_SETTINGS, after=True)
-    if '    function setMenuItems(list) {\n' in text:
-        text = text.replace('        current.menuItems = list;\n', '        current.menuItems = list;\n        current.menuItemsUpdateMigrated = true;\n', 1) if 'current.menuItemsUpdateMigrated = true;' not in text else text
     return insert_update_setting(text, '    function setWifiStyle(styleName) {\n', UPDATE_SETTING_SETTER_SETTINGS)
 
 
@@ -956,13 +930,23 @@ def patch_binding_safe_registry(text, label, insert_before, register_old, regist
 
 
 def patch_bar_module_registry(text):
-    text = patch_binding_safe_registry(text, 'registry', '    function getModuleVariant(moduleId) {\n',
+    return patch_binding_safe_registry(text, 'registry', '    function getModuleVariant(moduleId) {\n',
                                        REGISTRY_REGISTER_OLD, REGISTRY_REGISTER_NEW, REGISTRY_UNREGISTER_OLD, REGISTRY_UNREGISTER_NEW)
-    old = 'readonly property var menuItemIds: [\"settings\", \"launcher\", \"nightlight\", \"caffeine\", \"shuffle\"]'
-    if old in text:
-        text = text.replace(old, old.replace('[\"settings\"', '[\"update\", \"settings\"'), 1)
-        text = text.replace('    function menuItemIcon(id) {\n', '    function menuItemIcon(id) {\n        if (id === \"update\") return \"󰚰\";\n', 1)
-        text = text.replace('        return res.length > 0 ? res : [\"settings\"];', '        if ((!bs || bs.menuItemsUpdateMigrated !== true) && (!bs || bs.menuShowUpdate !== false) && res.indexOf(\"update\") === -1) res.unshift(\"update\");\n        return res.length > 0 ? res : [\"settings\"];', 1)
+
+
+def patch_menu_update_item(text):
+    """The ordered bar menu (2.5+) only shows ids the registry knows: add "update", first by default."""
+    if 'readonly property var menuItemIds: ' not in text or 'readonly property var menuItemIds: ["update"' in text:
+        return text
+    replacements = [
+        ('readonly property var menuItemIds: ["settings"', 'readonly property var menuItemIds: ["update", "settings"'),
+        ('    function menuItemIcon(id) {\n', '    function menuItemIcon(id) {\n        if (id === "update") return "󰚰";\n'),
+        ('        return res.length > 0 ? res : ["settings"];', '        if ((!bs || bs.menuItemsUpdateMigrated !== true) && (!bs || bs.menuShowUpdate !== false) && res.indexOf("update") === -1) res.unshift("update");\n        return res.length > 0 ? res : ["settings"];'),
+    ]
+    for old, new in replacements:
+        if text.count(old) != 1:
+            raise InstallError('Bar menu item list changed; the update item cannot be added')
+        text = text.replace(old, new, 1)
     return text
 
 
@@ -1223,19 +1207,23 @@ def patch_matugen_generation(text):
     return current.sub(lambda match: match.group(1) + current_replacement, text, count=1)
 
 
-def patch_shell(text):
-    blocks = [
-        '    // BEGIN serpantinum-addons-v2 window outline\n    AddonWindowOutline {}\n    // END serpantinum-addons-v2 window outline\n',
-        '    // BEGIN serpantinum-addons-v2 color picker\n    AddonColorPicker { id: addonColorPicker }\n    Connections { target: screenshotLoader.item; ignoreUnknownSignals: true; function onAddonPickerRequested(path, monitor) { if (addonColorPicker.openFromImage(path, monitor)) { screenshotLoader.item.freezeImg = ""; screenshotLoader.item.deactivate(); } } }\n    // END serpantinum-addons-v2 color picker\n',
-        '    // BEGIN serpantinum-addons-v2 awake\n    AddonAwake {}\n    // END serpantinum-addons-v2 awake\n',
-        '    // BEGIN serpantinum-addons-v2 desktop draw\n    AddonDesktopDraw {}\n    // END serpantinum-addons-v2 desktop draw\n',
-        '    // BEGIN serpantinum-addons-v2 desktop zoom\n    AddonDesktopZoom {}\n    // END serpantinum-addons-v2 desktop zoom\n',
-        '    // BEGIN serpantinum-addons-v2 mouse spotlight\n    AddonMouseSpotlight {}\n    // END serpantinum-addons-v2 mouse spotlight\n',
-        '    // BEGIN serpantinum-addons-v2 snow hush\n    readonly property var snowHush: SnowHush\n    // END serpantinum-addons-v2 snow hush\n',
-    ]
+SHELL_BLOCKS = {
+    'window-outline': '    // BEGIN serpantinum-addons-v2 window outline\n    AddonWindowOutline {}\n    // END serpantinum-addons-v2 window outline\n',
+    'color-picker': '    // BEGIN serpantinum-addons-v2 color picker\n    AddonColorPicker { id: addonColorPicker }\n    Connections { target: screenshotLoader.item; ignoreUnknownSignals: true; function onAddonPickerRequested(path, monitor) { if (addonColorPicker.openFromImage(path, monitor)) { screenshotLoader.item.freezeImg = ""; screenshotLoader.item.deactivate(); } } }\n    // END serpantinum-addons-v2 color picker\n',
+    'awake': '    // BEGIN serpantinum-addons-v2 awake\n    AddonAwake {}\n    // END serpantinum-addons-v2 awake\n',
+    'draw': '    // BEGIN serpantinum-addons-v2 desktop draw\n    AddonDesktopDraw {}\n    // END serpantinum-addons-v2 desktop draw\n',
+    'zoom': '    // BEGIN serpantinum-addons-v2 desktop zoom\n    AddonDesktopZoom {}\n    // END serpantinum-addons-v2 desktop zoom\n',
+    'spotlight': '    // BEGIN serpantinum-addons-v2 mouse spotlight\n    AddonMouseSpotlight {}\n    // END serpantinum-addons-v2 mouse spotlight\n',
+    'snow-hush': '    // BEGIN serpantinum-addons-v2 snow hush\n    readonly property var snowHush: SnowHush\n    // END serpantinum-addons-v2 snow hush\n',
+}
+
+
+def patch_shell(text, only=None):
+    blocks = [block for name, block in SHELL_BLOCKS.items() if only in (None, name)]
     # These IPC handlers must be direct ShellRoot children. Keeping them in
     # screenshotLoader makes every shortcut fail until a screenshot activates it.
-    text = text.replace('    // BEGIN serpantinum-addons-v2 color picker\n    AddonColorPicker {}\n    // END serpantinum-addons-v2 color picker\n', '')
+    if only in (None, 'color-picker'):
+        text = text.replace('    // BEGIN serpantinum-addons-v2 color picker\n    AddonColorPicker {}\n    // END serpantinum-addons-v2 color picker\n', '')
     for block in blocks:
         text = text.replace(block, '')
     anchor = '    Main {}\n'
@@ -1694,7 +1682,7 @@ end
 
 def patch_keybinds(text):
     marker = '-- BEGIN serpantinum-addons-v2 color picker'
-    command = 'quickshell -p ' + shlex.quote(str(QS/'Shell.qml')) + ' ipc call addonColorPicker toggle'
+    command = 'quickshell -p ' + shlex.quote(str(shell_qml())) + ' ipc call addonColorPicker toggle'
     if marker in text:
         return text.replace('quickshell ipc call addonColorPicker toggle', command)
     if '"SUPER + SHIFT + C"' in text: raise InstallError('Color picker shortcut already in use')
@@ -1744,7 +1732,7 @@ def patch_spotlight_keybind(text):
     marker = '-- BEGIN serpantinum-addons-v2 mouse spotlight'
     if marker in text: return text
     if '"SUPER + SHIFT + M"' in text: raise InstallError('Mouse spotlight shortcut already in use')
-    command = 'quickshell -p ' + shlex.quote(str(QS/'Shell.qml')) + ' ipc call addonMouseSpotlight toggle'
+    command = 'quickshell -p ' + shlex.quote(str(shell_qml())) + ' ipc call addonMouseSpotlight toggle'
     return text.rstrip() + '\n\n' + marker + '\n' + 'hl.bind("SUPER + SHIFT + M", hl.dsp.exec_cmd(' + json.dumps(command) + '))\n-- END serpantinum-addons-v2 mouse spotlight\n'
 
 
@@ -1752,9 +1740,9 @@ def patch_zoom_keybind(text):
     marker = '-- BEGIN serpantinum-addons-v2 desktop zoom'
     end_marker = '-- END serpantinum-addons-v2 desktop zoom'
     scroll_marker = '-- BEGIN serpantinum-addons-v2 desktop zoom scroll'
-    command = 'quickshell -p ' + shlex.quote(str(QS/'Shell.qml')) + ' ipc call addonDesktopZoom toggle'
-    scroll_up = 'quickshell -p ' + shlex.quote(str(QS/'Shell.qml')) + ' ipc call addonDesktopZoom zoomIn'
-    scroll_down = 'quickshell -p ' + shlex.quote(str(QS/'Shell.qml')) + ' ipc call addonDesktopZoom zoomOut'
+    command = 'quickshell -p ' + shlex.quote(str(shell_qml())) + ' ipc call addonDesktopZoom toggle'
+    scroll_up = 'quickshell -p ' + shlex.quote(str(shell_qml())) + ' ipc call addonDesktopZoom zoomIn'
+    scroll_down = 'quickshell -p ' + shlex.quote(str(shell_qml())) + ' ipc call addonDesktopZoom zoomOut'
     # Consuming binds stay disabled; desktop_zoom.py enables them only while zoom is open.
     scroll_block = (
         scroll_marker + '\n'
@@ -1802,7 +1790,7 @@ def patch_draw_keybind(text):
     marker = '-- BEGIN serpantinum-addons-v2 desktop draw'
     if marker in text: return text
     if '"SUPER + SHIFT + D"' in text: raise InstallError('Desktop drawing shortcut already in use')
-    command = 'quickshell -p ' + shlex.quote(str(QS/'Shell.qml')) + ' ipc call addonDesktopDraw toggle'
+    command = 'quickshell -p ' + shlex.quote(str(shell_qml())) + ' ipc call addonDesktopDraw toggle'
     return text.rstrip() + '\n\n' + marker + '\n' + 'hl.bind("SUPER + SHIFT + D", hl.dsp.exec_cmd(' + json.dumps(command) + '))\n-- END serpantinum-addons-v2 desktop draw\n'
 
 
@@ -1955,196 +1943,173 @@ class Plan:
         self.shader_dirs = []    # (dir, stem, keep-name) for superseded hashed shader packages
         self.screenshot = None
         self.keybinds = keybinds_path()
+        self.history = {}        # Path -> [(feature, text before or None, text after)], to blame a line that fails to load
+        self.owners = {}         # Path of a copied resource -> feature
+        self.applied = []        # features that are part of this plan
+        self.skipped = {}        # feature -> {'feature', 'label', 'reason'}: left out on this Serpantinum version
+
+    def blame(self, path, line):
+        """The feature that wrote `line` (1-based) of `path`; None when it is a stock line."""
+        history = self.history.get(path)
+        if not history:
+            return self.owners.get(path)
+        first = history[0]
+        owners = [first[0] if first[1] is None else None] * len((first[2] if first[1] is None else first[1]).splitlines())
+        for feature, before, after in history:
+            if before is None:
+                owners = [feature] * len(after.splitlines())
+                continue
+            updated = []
+            for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, before.splitlines(), after.splitlines(), autojunk=False).get_opcodes():
+                updated += owners[i1:i2] if tag == 'equal' else [feature] * (j2 - j1)
+            owners = updated
+        return owners[line - 1] if 0 < line <= len(owners) else None
+
+    def touched_by(self, path):
+        return {feature for feature, _, _ in self.history.get(path, ())} | ({self.owners[path]} if path in self.owners else set())
 
 
-def build_plan(without_halloween=False, without_capri=False, without_clawd=False, without_tokens=False, restore_retired=True, without_beamer=False, without_calendar=False,
-               without_christmas=False):
-    """Compute every change in memory. Fail closed: any unknown upstream shape raises InstallError, nothing is written."""
+class Features:
+    """Applies the addons one by one. A feature is all or nothing: when one of its patches no longer fits the shell,
+    everything it staged is dropped and the others go on."""
+    def __init__(self, plan, excluded):
+        self.plan, self.excluded, self.name = plan, excluded, None
+
+    def run(self, name, label, apply, requires=()):
+        plan = self.plan
+        missing = [r for r in requires if r not in plan.applied]
+        if name in self.excluded:
+            plan.skipped[name] = {'feature': name, 'label': label, 'reason': self.excluded[name]}
+            return False
+        if missing:
+            if not any(r in plan.skipped for r in missing):
+                return False        # left out on request, nothing to report
+            plan.skipped[name] = {'feature': name, 'label': label, 'reason': 'needs ' + ', '.join(plan.skipped[r]['label'] for r in missing if r in plan.skipped)}
+            return False
+        snapshot = (dict(plan.pending), list(plan.blobs), set(plan.created), {k: list(v) for k, v in plan.history.items()}, dict(plan.owners))
+        self.name = name
+        try:
+            apply()
+        except Exception as error:
+            plan.pending, plan.blobs, plan.created, plan.history, plan.owners = snapshot
+            where = getattr(error, 'file', None)
+            reason = str(getattr(error, 'message', None) or error or type(error).__name__)
+            plan.skipped[name] = {'feature': name, 'label': label, 'reason': f'{reason} ({where})' if where else reason}
+            return False
+        plan.applied.append(name)
+        return True
+
+    def current(self, path):
+        return self.plan.pending[path] if path in self.plan.pending else read(path)
+
+    def write(self, path, text, before=None, created=False):
+        self.plan.history.setdefault(path, []).append((self.name, before, text))
+        self.plan.pending[path] = text
+        if created:
+            self.plan.created.add(path)
+
+    def edit(self, path, *transforms):
+        before = text = self.current(path)
+        for transform in transforms:
+            text = patch_file(path, transform, text)
+        if text != before:
+            self.write(path, text, before)
+        else:
+            self.plan.pending[path] = text
+
+    def edit_all(self, transformations, existing_only=False):
+        for path, transform in transformations.items():
+            if not existing_only or path.is_file():
+                self.edit(path, transform)
+
+    def copy(self, source, target):
+        self.write(QS/target, payload_text(source), created=True)
+
+    def blobs(self, entries):
+        for path, blob in entries:
+            self.plan.blobs.append((path, blob, False))
+            self.plan.created.add(path)
+            self.plan.owners[path] = self.name
+
+
+def declare(declarations):
+    def patch(text):
+        text = text.replace(RETIRED_GLASS_DECLARATION, '')
+        for declaration in declarations:
+            if declaration not in text:
+                text = text.rstrip() + '\n' + declaration + '\n'
+        return text
+    return patch
+
+
+def calendar_with_keyboard(text):
+    for direction, delta in (("Left", "-"), ("Right", "+")):
+        old = (f'    Shortcut {{\n        sequence: "{direction}"\n        enabled: window.visible\n        onActivated: {{\n'
+               f'            if (calHover.hovered) {{\n                window.setMonthOffset(window.targetMonthOffset {delta} 1);\n'
+               f'            }} else {{\n                window.setWeatherView(window.targetWeatherView {delta} 1);\n            }}\n        }}\n    }}')
+        replacement = (f'    Shortcut {{\n        sequence: "{direction}"\n        enabled: window.visible\n'
+                       f'        onActivated: window.setWeatherView(window.targetWeatherView {delta} 1)\n    }}')
+        if old not in text and replacement not in text:
+            raise InstallError(f'Calendar {direction} shortcut anchor changed')
+        text = text.replace(old, replacement, 1)
+    return text
+
+
+def focus_dashboard(text):
+    old = '    focusable: dashboardWindow.isOpen\n'
+    new = '    WlrLayershell.keyboardFocus: dashboardWindow.isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None\n'
+    if old not in text and new not in text:
+        # 2.6 Dashboard manages keyboard focus through focusTarget and
+        # its own retry timer; do not add a second layer-shell binding.
+        if 'focusTarget:' in text:
+            return text
+        raise InstallError('Dashboard keyboard focus anchor changed')
+    return text.replace(old, new, 1)
+
+
+COMPANION_LABELS = {'halloween': 'Halloween', 'capri': 'Capri', 'clawd': 'Clawd', 'tokens': 'AI tokens', 'calendar': 'Google Calendar', 'christmas': 'Christmas'}
+SHELL_TOOL_LABELS = {'window-outline': 'Window outline', 'color-picker': 'Color picker', 'awake': 'Keep awake', 'draw': 'Desktop drawing',
+                     'zoom': 'Desktop zoom', 'spotlight': 'Mouse spotlight', 'snow-hush': 'Snow Hush'}
+QMLDIRS = {
+    'screenshot/qmldir': ['AddonCaptureSettings 1.0 AddonCaptureSettings.qml'],
+    'guide/general/qmldir': ['AddonQuickEdges 1.0 AddonQuickEdges.qml'],
+    'guide/theme/qmldir': ['AddonPaletteEditor 1.0 AddonPaletteEditor.qml'],
+    'reusables/qmldir': ['AddonGlassSurface 1.0 AddonGlassSurface.qml', 'AddonButtonEffect 1.0 AddonButtonEffect.qml'],
+    'guide/qmldir': [c + ' 1.0 ' + c + '.qml' for c in ('AddonCursorSettings', 'AddonCursorPreview', 'AddonCursorRole', 'AddonCursorTestArea')] + ['DnsControl 1.0 DnsControl.qml'],
+    'network/qmldir': ['DnsControl 1.0 DnsControl.qml'],
+    'qmldir': ['AddonColorPicker 1.0 AddonColorPicker.qml', 'AddonMouseSpotlight 1.0 AddonMouseSpotlight.qml', 'AddonDesktopZoom 1.0 AddonDesktopZoom.qml',
+               'AddonDesktopDraw 1.0 AddonDesktopDraw.qml', 'AddonAwake 1.0 AddonAwake.qml', 'AddonWindowOutline 1.0 AddonWindowOutline.qml',
+               'singleton SnowHush 1.0 snowhush/SnowHush.qml', 'SnowHushCard 1.0 snowhush/SnowHushCard.qml',
+               'SnowHushSurface 1.0 snowhush/SnowHushSurface.qml', 'SnowHushEmblem 1.0 snowhush/SnowHushEmblem.qml',
+               'SnowHushWidgetSurface 1.0 snowhush/SnowHushWidgetSurface.qml'],
+}
+
+
+def hook_name(feature, path):
+    """Name of one optional hook of `feature` in one shell file."""
+    return f'{feature}:{path.relative_to(QS).as_posix()}'
+
+
+def build_plan(without_halloween=False, without_capri=False, without_clawd=False, without_tokens=False, without_beamer=False, without_calendar=False,
+               without_christmas=False, excluded=None):
+    """Compute every change in memory. A patch that no longer fits leaves its whole feature out (plan.skipped);
+    only a broken copy of the addons themselves raises InstallError."""
     options = {'without_halloween': without_halloween, 'without_capri': without_capri,
                'without_clawd': without_clawd, 'without_tokens': without_tokens, 'without_beamer': without_beamer,
                'without_calendar': without_calendar, 'without_christmas': without_christmas}
     plan = Plan()
-    pending = plan.pending
-    theme_state = QS/'guide/theme/ThemeTabState.qml'
-    theme_view = QS/'guide/theme/ThemeTab.qml'
-    patches = {QS/'Main.qml': lambda text: remove_inline_settings(patch_main(text), '//'), QS/'WindowRegistry.js': lambda text: remove_inline_settings(text, '//'),
-               QS/'Shell.qml': patch_shell, QS/'screenshot/ScreenshotOverlay.qml': lambda text: patch_screenshot_picker(patch_screenshot_overlay(text)), QS/'quickactions/Floating.qml': lambda text: patch_quickaction_edges(remove_beamer_edge_guard(text) if without_beamer else patch_beamer_edge_guard(patch_floating(text))),
-               QS/'guide/general/GeneralBehaviorSection.qml': patch_general_quick_edges, QS/'guide/GuidePopup.qml': patch_guide, QS/'guide/GuideSidebar.qml': patch_guide_sidebar, QS/'guide/IdleTab.qml': patch_idle_tab,
-               (theme_state if theme_state.exists() else theme_view): patch_theme,QS/'network/NetworkPopup.qml': patch_network,
-               QS/'singletons/theme/Matugen.qml': patch_matugen, QS/'widgets/faces/weather/WeatherFaceFull.qml': patch_weather_face,
-               bar_outline.left_face_path(QS): patch_left_face, QS/'reusables/buttons/ClickButton.qml': patch_click_button, QS/'reusables/buttons/IconButton.qml': patch_icon_button,
-               QS/'guide/bar/modules/BarMenuCard.qml': patch_bar_menu_card, QS/'guide/bar/modules/BarModulesSettings.qml': patch_bar_modules_settings,
-               QS/'bar/BarModuleRegistry.qml': patch_bar_module_registry, QS/'widgets/WidgetRegistry.qml': patch_widget_registry}
-    for path, transform in patches.items():
-        pending[path] = patch_file(path, transform)
-    overlay = QS/'screenshot/ScreenshotOverlay.qml'
-    pending[overlay] = patch_file(overlay, capture_settings.patch_overlay, pending[overlay])
-    pending[theme_view] = patch_file(theme_view, patch_theme_view, pending.get(theme_view))
-    # Retired wallpaper bridge: a shell file still carrying its block (installed before the retirement) is restored
-    # from the installed upstream commit; otherwise it keeps calling the deleted wallpaper_engine.py and never switches.
-    retired = [QS/name for name in WALLPAPER_FILES if (QS/name).is_file() and RETIRED_WALLPAPER_MARKER in read(QS/name)]
-    commit = release.serpantinum_state().get('commit') if retired and restore_retired else None
-    if commit:
-        upstream = Upstream(commit)
-        for path in retired:
-            try:
-                blob = upstream.fetch(os.path.relpath(path, QS.parent.parent))
-            except UpstreamUnavailable as error:
-                raise InstallError(f'Cannot restore {show_path(path)} from Serpantinum {commit}: {error}', show_path(path), 'wallpaper', 'Go online or set SERPANTINUM_UPSTREAM_CACHE, then run the installer again. Nothing was modified.') from error
-            if blob is None: raise InstallError(f'Cannot restore {show_path(path)}: missing upstream copy', show_path(path), 'wallpaper', 'Run the installer again once Serpantinum is reachable.')
-            pending[path] = blob.decode('utf-8')
-    # Retired live desktop glass: strip what an earlier install left behind.
-    glass_path = QS/'reusables/display/WallpaperBlur.qml'
-    if glass_path.is_file() and RETIRED_GLASS_MARKER in (pending.get(glass_path) or read(glass_path)):
-        pending[glass_path] = patch_file(glass_path, remove_desktop_glass, pending.get(glass_path))
-    plan.blobs.append((QS/'AddonDesktopGlass.qml', b'', True))
-    plan.screenshot = QS.parent/'scripts/screenshot.sh'
-    text = patch_file(plan.screenshot, patch_screenshot_script)
-    text = patch_file(plan.screenshot, patch_screenshot_cleanup, text)
-    text = patch_file(plan.screenshot, patch_screenshot_frozen_validation, text)
-    pending[plan.screenshot] = patch_file(plan.screenshot, capture_settings.patch_script, text)
-
-    client = QS.parent.parent/'bin/serpantinum'
-    if client.is_file():
-        pending[client] = patch_file(client, patch_brightness_command)
-    if (QS/'reusables/behavior/Draggable.qml').is_file():
-        for name in ('reusables/behavior/Draggable.qml', 'popouts/Osd.qml', 'syspanel/SystemPanelSliders.qml'):
-            path = QS/name
-            pending[path] = patch_file(path, lambda value, name=name: patch_brightness_slider(value, name))
-
+    plan.options = options
+    features = Features(plan, dict(excluded or {}))
+    run, edit = features.run, features.edit
     kb = plan.keybinds
-    text = patch_file(kb, patch_brightness_keybinds)
-    for transform in (patch_keybinds, patch_window_keybinds, patch_spotlight_keybind, patch_zoom_keybind, patch_draw_keybind):
-        text = patch_file(kb, transform, text)
-    for transform in ((remove_beamer_blocks,) if without_beamer else (remove_retired_release, patch_beamer_overlay_rule)):
-        text = patch_file(kb, transform, text)
-    pending[kb] = patch_file(kb, lambda value: remove_inline_settings(value, '--'), text)
+    plan.screenshot = QS.parent/'scripts/screenshot.sh'
 
-    def staged(path):
-        return pending[path] if path in pending else read(path)
-
-    for path, transform in animation_perf.transformations(QS).items():
-        if path.is_file():
-            pending[path] = patch_file(path, transform, staged(path))
-
-    for companion in COMPANIONS:
-        removing = options[companion.option]
-        module = companion.module
-        for path, transform in module.transformations(QS).items():
-            pending[path] = patch_file(path, module.remove if removing else transform, staged(path))
-        if companion.name == 'halloween':
-            for name, transform in [('equalizer.sh', seasonal_surfaces.remove_audio_boost_backend),
-                                    ('MusicEqualizerState.qml', seasonal_surfaces.remove_audio_boost_qml),
-                                    ('MusicAudioView.qml', seasonal_surfaces.remove_audio_boost_qml)]:
-                path = QS/'media'/name
-                pending[path] = patch_file(path, transform)
-        if hasattr(module, 'patch_keybind'):
-            pending[kb] = patch_file(kb, module.remove if removing else (lambda value, m=module: m.patch_keybind(value, QS/'Shell.qml')), pending[kb])
-
-    # Bar outlines (Addons → General, off by default): always patched like the update UI.
-    for path, transform in bar_outline.transformations(QS).items():
-        pending[path] = patch_file(path, transform, staged(path))
-
-    for path, transform in snowhush.transformations(QS).items():
-        pending[path] = patch_file(path, transform, staged(path))
-
-    # Boot intro (Addons → General, on by default): always patched, like the bar outlines.
-    for path, transform in bootintro.transformations(QS).items():
-        pending[path] = patch_file(path, transform, staged(path))
-
-    # The in-shell update UI is not optional (no --without flag): always patched, always copied.
-    for path, transform in release_ui.transformations(QS).items():
-        pending[path] = patch_file(path, transform, staged(path))
-    for source, target in release_ui.payloads().items():
-        pending[QS/target] = payload_text(source.removeprefix('payload/'))
-        plan.created.add(QS/target)
-
-    # Payload files are copied verbatim (or stripped of the options of a removed companion).
-    for source, target in PAYLOAD_FILES.items():
-        pending[QS/target] = payload_text(source)
-        plan.created.add(QS/target)
-    pending[QS/'guide/DnsControl.qml'] = payload_text('DnsControl.qml')
-    plan.created.add(QS/'guide/DnsControl.qml')
-    for path, declarations in [(QS/'screenshot/qmldir', ['AddonCaptureSettings 1.0 AddonCaptureSettings.qml']),
-                               (QS/'guide/general/qmldir', ['AddonQuickEdges 1.0 AddonQuickEdges.qml']),
-                               (QS/'guide/theme/qmldir', ['AddonPaletteEditor 1.0 AddonPaletteEditor.qml']),
-                               (QS/'reusables/qmldir', ['AddonGlassSurface 1.0 AddonGlassSurface.qml', 'AddonButtonEffect 1.0 AddonButtonEffect.qml']),
-                               (QS/'guide/qmldir', [c + ' 1.0 ' + c + '.qml' for c in ('AddonCursorSettings', 'AddonCursorPreview', 'AddonCursorRole', 'AddonCursorTestArea')] + ['DnsControl 1.0 DnsControl.qml']),
-                               (QS/'network/qmldir', ['DnsControl 1.0 DnsControl.qml']),
-                               (QS/'qmldir', ['AddonColorPicker 1.0 AddonColorPicker.qml', 'AddonMouseSpotlight 1.0 AddonMouseSpotlight.qml', 'AddonDesktopZoom 1.0 AddonDesktopZoom.qml',
-                                              'AddonDesktopDraw 1.0 AddonDesktopDraw.qml', 'AddonAwake 1.0 AddonAwake.qml', 'AddonWindowOutline 1.0 AddonWindowOutline.qml',
-                                              'singleton SnowHush 1.0 snowhush/SnowHush.qml', 'SnowHushCard 1.0 snowhush/SnowHushCard.qml',
-                                              'SnowHushSurface 1.0 snowhush/SnowHushSurface.qml', 'SnowHushEmblem 1.0 snowhush/SnowHushEmblem.qml',
-                                              'SnowHushWidgetSurface 1.0 snowhush/SnowHushWidgetSurface.qml'])]:
-        original = pending[path] if path in pending else (read(path) if path.exists() else '')
-        original = original.replace(RETIRED_GLASS_DECLARATION, '')
-        for declaration in declarations:
-            if declaration not in original:
-                original = original.rstrip() + '\n' + declaration + '\n'
-        pending[path] = original
-
-    # NativeCalendar is captured before installing the wrapper, then patched in memory. The native UI remains
-    # the source of truth for both seasonal states.
-    native_calendar = QS/'calendar/NativeCalendar.qml'
-    calendar_text = read(QS/'calendar/CalendarPopup.qml')
-    wrapped = '// BEGIN serpantinum-addons-v2 calendar wrapper' in calendar_text
-    if wrapped and not native_calendar.is_file():
-        raise InstallError('Native calendar backup is missing', 'calendar/NativeCalendar.qml', 'patch_calendar',
-                           'Restore calendar/NativeCalendar.qml from a backup under ~/.local/share/serpantinum-addons-v2/backups, or run `addons.py uninstall` and reinstall.')
-    native_text = read(native_calendar) if wrapped else calendar_text
-    clock_transform = seasonal.remove if without_halloween else (lambda text: seasonal_surfaces.calendar(seasonal.patch_calendar(text)))
-    def calendar_with_keyboard(text):
-        text = clock_transform(text)
-        for direction, delta in (("Left", "-"), ("Right", "+")):
-            old = (f'    Shortcut {{\n        sequence: "{direction}"\n        enabled: window.visible\n        onActivated: {{\n'
-                   f'            if (calHover.hovered) {{\n                window.setMonthOffset(window.targetMonthOffset {delta} 1);\n'
-                   f'            }} else {{\n                window.setWeatherView(window.targetWeatherView {delta} 1);\n            }}\n        }}\n    }}')
-            replacement = (f'    Shortcut {{\n        sequence: "{direction}"\n        enabled: window.visible\n'
-                           f'        onActivated: window.setWeatherView(window.targetWeatherView {delta} 1)\n    }}')
-            if old not in text and replacement not in text:
-                raise InstallError(f'Calendar {direction} shortcut anchor changed')
-            text = text.replace(old, replacement, 1)
-        return text
-    pending[native_calendar] = patch_file(native_calendar, calendar_with_keyboard, native_text)
-    # Calendar addon hooks in the clock panel: the wrapper hosts its layer, the native panel gets the day dots
-    # and the next-event pill. Applied after the wrapper copy and the native capture above.
-    wrapper = QS/'calendar/CalendarPopup.qml'
-    pending[wrapper] = patch_file(wrapper, agenda.remove if without_calendar else agenda.patch_wrapper, pending[wrapper])
-    pending[native_calendar] = patch_file(native_calendar, agenda.remove if without_calendar else agenda.patch_native, pending[native_calendar])
-    pending[wrapper] = patch_file(wrapper, christmas.remove if without_christmas else christmas.patch_calendar_wrapper, pending[wrapper])
-    pending[native_calendar] = patch_file(native_calendar, christmas.remove if without_christmas else christmas.patch_native_calendar, pending[native_calendar])
-    dashboard = QS/'calendar/Dashboard.qml'
-    if dashboard.is_file():
-        def focus_dashboard(text):
-            old = '    focusable: dashboardWindow.isOpen\n'
-            new = '    WlrLayershell.keyboardFocus: dashboardWindow.isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None\n'
-            if old not in text and new not in text:
-                # 2.6 Dashboard manages keyboard focus through focusTarget and
-                # its own retry timer; do not add a second layer-shell binding.
-                if 'focusTarget:' in text:
-                    return text
-                raise InstallError('Dashboard keyboard focus anchor changed')
-            return text.replace(old, new, 1)
-        pending[dashboard] = patch_file(dashboard, focus_dashboard, staged(dashboard))
-        pending[dashboard] = patch_file(dashboard, agenda.remove if without_calendar else agenda.patch_dashboard, pending[dashboard])
-
-    plan.created.add(native_calendar)
-    retired_calendar = QS/'calendar/LegacyCalendar.qml'
-    # Remove the retired v1 renderer installed by older addon releases.
-    plan.blobs.append((retired_calendar, b'', True))
-    # The three companion options live on the Banners subtab (and, for older layouts, the General tab).
-    for companion in COMPANIONS:
-        if options[companion.option]:
-            for tab in (QS/'guide/AddonsTab.qml', QS/BANNER_TAB):
-                pending[tab] = patch_file(tab, companion.module.remove, pending[tab])
-
-    # Read and verify all payloads before touching the installation. A forgotten shader rebuild or missing
-    # resource must never leave partly applied hooks.
+    # Read and verify all payloads first. A forgotten shader rebuild or missing resource must never leave partly
+    # applied hooks: it is a fault of this copy of the addons, not an incompatibility.
     shader = SOURCE/'payload/seasonal/shaders/atmosphere.frag.qsb'
     shader_name = None if without_halloween else shader_package_name(shader.parent)
-    resources = sorted((SOURCE/'payload/seasonal').rglob('*'), key=lambda path: path.suffix != '.qsb')
     resource_payloads = []
-    for source in resources:
+    for source in sorted((SOURCE/'payload/seasonal').rglob('*'), key=lambda path: path.suffix != '.qsb'):
         if not source.is_file(): continue
         path = QS/'seasonal'/source.relative_to(SOURCE/'payload/seasonal')
         blob = source.read_bytes()
@@ -2164,29 +2129,165 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
             elif source.name == 'CapriPet.qml': blob = blob.replace(b'shaders/sprite.frag.qsb', ('shaders/' + sprite_name).encode())
         capri_resources.append((path, blob))
     try:
-        clawd_resources = clawd.resources(SOURCE/'payload/clawd', QS)
-        tokens_resources = tokens.resources(SOURCE/'payload/tokens', QS)
-        calendar_resources = agenda.resources(SOURCE/'payload/gcal', QS)
-        christmas_resources = christmas.resources(SOURCE/'payload/christmas', QS)
+        resources = {'halloween': resource_payloads, 'capri': capri_resources,
+                     'clawd': clawd.resources(SOURCE/'payload/clawd', QS), 'tokens': tokens.resources(SOURCE/'payload/tokens', QS),
+                     'calendar': agenda.resources(SOURCE/'payload/gcal', QS), 'christmas': christmas.resources(SOURCE/'payload/christmas', QS)}
         bootintro_resources = bootintro.resources(QS, SOURCE/'payload/bootintro')
+        snowhush_media = [(QS/'snowhush'/name, (SOURCE/'payload/snowhush'/name).read_bytes())
+                          for name in ('winter.jpg', 'Shrikhand-Regular.ttf', 'Shrikhand-OFL.txt')]
     except InstallError:
         raise
     except Exception as error:
         raise InstallError(str(error), 'payload', 'resources', 'Rebuild the generated assets named above (see docs), then run the installer again.') from error
-    groups = [(resource_payloads, without_halloween), (capri_resources, without_capri),
-              (clawd_resources, without_clawd), (tokens_resources, without_tokens), (calendar_resources, without_calendar),
-              (christmas_resources, without_christmas), (bootintro_resources, False)]
-    for blobs, removing in groups:
-        for path, blob in blobs:
-            plan.blobs.append((path, blob, removing))
-            if not removing:
-                plan.created.add(path)
-    for name in ('winter.jpg', 'Shrikhand-Regular.ttf', 'Shrikhand-OFL.txt'):
-        path = 'snowhush/' + name
-        plan.blobs.append((QS/path, (SOURCE/'payload'/path).read_bytes(), False))
-        plan.created.add(QS/path)
+
+    def core():
+        # Files of the addons themselves: nothing in the shell points at them until a feature below is applied.
+        for source, target in PAYLOAD_FILES.items():
+            if target not in OVERWRITES:
+                features.copy(source, target)
+        features.copy('DnsControl.qml', 'guide/DnsControl.qml')
+        for source, target in release_ui.payloads().items():
+            features.copy(source.removeprefix('payload/'), target)
+        features.blobs(snowhush_media)
+        for name, declarations in QMLDIRS.items():
+            path = QS/name
+            if not path.exists():
+                features.write(path, declare(declarations)(''), created=False)
+            else:
+                edit(path, declare(declarations))
+        for path, transform in release_ui.transformations(QS).items():
+            if path.name == 'qmldir':
+                edit(path, transform)
+    run('core', 'Addon files', core)
+
+    run('settings', 'Addons settings tabs', lambda: edit(QS/'guide/GuidePopup.qml', patch_guide), requires=('core',))
+    run('settings-labels', 'Addons tab names', lambda: edit(QS/'guide/GuideSidebar.qml', patch_guide_sidebar), requires=('settings',))
+    run('update-ui', 'Update button in Settings', lambda: features.edit_all({p: t for p, t in release_ui.transformations(QS).items() if p.name not in ('qmldir', 'Shell.qml')}), requires=('core',))
+    run('whats-new', 'What\'s new pop-up', lambda: edit(QS/'Shell.qml', release_ui.transformations(QS)[QS/'Shell.qml']), requires=('core',))
+    run('window-drag', 'Settings window dragging', lambda: edit(QS/'Main.qml', patch_main), requires=('core',))
+    for tool, label in SHELL_TOOL_LABELS.items():
+        run(tool, label, lambda tool=tool: edit(QS/'Shell.qml', lambda text: patch_shell(text, only=tool)), requires=('core',))
+
+    overlay = QS/'screenshot/ScreenshotOverlay.qml'
+    run('screenshot', 'Frozen screenshots', lambda: (
+        edit(overlay, patch_screenshot_overlay, patch_screenshot_picker),
+        edit(plan.screenshot, patch_screenshot_script, patch_screenshot_cleanup, patch_screenshot_frozen_validation)), requires=('core',))
+    run('capture-settings', 'Capture settings', lambda: (edit(overlay, capture_settings.patch_overlay), edit(plan.screenshot, capture_settings.patch_script)), requires=('core',))
+
+    guard = remove_beamer_edge_guard if without_beamer else (lambda text: patch_beamer_edge_guard(patch_floating(text)))
+    run('quick-edges', 'Quick action edges', lambda: (
+        edit(QS/'quickactions/Floating.qml', guard, patch_quickaction_edges),
+        edit(QS/'guide/general/GeneralBehaviorSection.qml', patch_general_quick_edges)), requires=('core',))
+    run('idle-awake', 'Claude mode option', lambda: edit(QS/'guide/IdleTab.qml', patch_idle_tab), requires=('core',))
+
+    def themes():
+        state, view = QS/'guide/theme/ThemeTabState.qml', QS/'guide/theme/ThemeTab.qml'
+        edit(state if state.exists() else view, patch_theme)
+        edit(view, patch_theme_view)
+        edit(QS/'singletons/theme/Matugen.qml', patch_matugen)
+    run('themes', 'Theme cards and palette editor', themes, requires=('core',))
+    run('dns', 'DNS control', lambda: edit(QS/'network/NetworkPopup.qml', patch_network), requires=('core',))
+    run('weather-privacy', 'Hidden weather city', lambda: edit(QS/'widgets/faces/weather/WeatherFaceFull.qml', patch_weather_face), requires=('core',))
+    run('update-button', 'Update icon in the bar', lambda: (
+        edit(bar_outline.left_face_path(QS), patch_left_face),
+        edit(QS/'guide/bar/modules/BarMenuCard.qml', patch_bar_menu_card),
+        edit(QS/'guide/bar/modules/BarModulesSettings.qml', patch_bar_modules_settings),
+        edit(QS/'bar/BarModuleRegistry.qml', patch_menu_update_item)), requires=('core',))
+    run('image-icons', 'SVG button icons', lambda: (edit(QS/'reusables/buttons/ClickButton.qml', patch_click_button),
+                                                    edit(QS/'reusables/buttons/IconButton.qml', patch_icon_button)), requires=('core',))
+    run('translated-labels', 'Translated module labels', lambda: (edit(QS/'bar/BarModuleRegistry.qml', patch_bar_module_registry),
+                                                                 edit(QS/'widgets/WidgetRegistry.qml', patch_widget_registry)), requires=('core',))
+
+    def brightness():
+        client = QS.parent.parent/'bin/serpantinum'
+        if client.is_file():
+            edit(client, patch_brightness_command)
+        if (QS/'reusables/behavior/Draggable.qml').is_file():
+            for name in ('reusables/behavior/Draggable.qml', 'popouts/Osd.qml', 'syspanel/SystemPanelSliders.qml'):
+                edit(QS/name, lambda value, name=name: patch_brightness_slider(value, name))
+    run('brightness', 'Smooth brightness', brightness, requires=('core',))
+
+    run('shortcut:brightness', 'Brightness keys', lambda: edit(kb, patch_brightness_keybinds), requires=('brightness',))
+    for name, label, transform, requires in (
+            ('shortcut:color-picker', 'Super+Shift+C shortcut', patch_keybinds, ('color-picker',)),
+            ('shortcut:window-switching', 'Super+Tab / Alt+Tab shortcuts', patch_window_keybinds, ('core',)),
+            ('shortcut:spotlight', 'Super+Shift+M shortcut', patch_spotlight_keybind, ('spotlight',)),
+            ('shortcut:zoom', 'Super+Shift+Z shortcut', patch_zoom_keybind, ('zoom',)),
+            ('shortcut:draw', 'Super+Shift+D shortcut', patch_draw_keybind, ('draw',))):
+        run(name, label, lambda transform=transform: edit(kb, transform), requires=requires)
+    beamer = (remove_beamer_blocks,) if without_beamer else (remove_retired_release, patch_beamer_overlay_rule)
+    run('beamer', 'Beamer window rule', lambda: edit(kb, *beamer), requires=('core',))
+
+    for path, transform in animation_perf.transformations(QS).items():
+        if path.is_file():
+            run('performance:' + path.stem, f'Faster animations ({path.stem})', lambda path=path, transform=transform: edit(path, transform), requires=('core',))
+
+    for companion in COMPANIONS:
+        name, module = companion.name, companion.module
+        if options[companion.option]:
+            plan.blobs += [(path, blob, True) for path, blob in resources[name]]
+            if hasattr(module, 'patch_keybind') and kb.is_file():
+                plan.pending[kb] = patch_file(kb, module.remove, features.current(kb))
+            continue
+
+        # The companion itself only needs its types and its host; every other hook decorates one shell file and is
+        # dropped alone when that file changes.
+        transformations = module.transformations(QS)
+        host = {path: transform for path, transform in transformations.items() if path in (QS/'qmldir', QS/'Shell.qml')}
+
+        def apply(name=name, host=host):
+            features.edit_all(host)
+            features.blobs(resources[name])
+        run(name, COMPANION_LABELS[name], apply, requires=('core',))
+        for path, transform in transformations.items():
+            if path not in host:
+                run(hook_name(name, path), f'{COMPANION_LABELS[name]} in {path.name}',
+                    lambda path=path, transform=transform: edit(path, transform), requires=(name,))
+        if hasattr(module, 'patch_keybind'):
+            run('shortcut:' + name, COMPANION_LABELS[name] + ' shortcut',
+                lambda module=module: edit(kb, lambda value: module.patch_keybind(value, shell_qml())), requires=(name,))
+
+    # Bar outlines (Addons → General, off by default).
+    run('bar-outline', 'Animated bar outlines', lambda: features.edit_all(bar_outline.transformations(QS)), requires=('core',))
+    for path, transform in snowhush.transformations(QS).items():
+        run(hook_name('snow-hush', path), f'Snow on {path.name}', lambda path=path, transform=transform: edit(path, transform), requires=('snow-hush',))
+
+    # Boot intro (Addons → General, on by default).
+    def boot_intro():
+        features.edit_all(bootintro.transformations(QS))
+        features.blobs(bootintro_resources)
+    run('boot-intro', 'Boot intro', boot_intro, requires=('core',))
+
+    # NativeCalendar is the stock panel, captured before the wrapper takes its place: the native UI remains the source
+    # of truth for both seasonal states.
+    wrapper, native = QS/'calendar/CalendarPopup.qml', QS/'calendar/NativeCalendar.qml'
+
+    def calendar_panel():
+        stock = features.current(wrapper)
+        features.write(native, patch_file(wrapper, calendar_with_keyboard, stock), before=stock, created=True)
+        features.write(wrapper, payload_text('CalendarPopup.qml'), created=True)
+    run('calendar-panel', 'Clock panel extensions', calendar_panel, requires=('core',))
+    run('halloween:panel', 'Halloween clock panel', lambda: edit(native, lambda text: seasonal_surfaces.calendar(seasonal.patch_calendar(text))),
+        requires=('halloween', 'calendar-panel'))
+    run('calendar:panel', 'Google Calendar in the clock panel', lambda: (edit(wrapper, agenda.patch_wrapper), edit(native, agenda.patch_native)),
+        requires=('calendar', 'calendar-panel'))
+    run('christmas:panel', 'Christmas clock panel', lambda: (edit(wrapper, christmas.patch_calendar_wrapper), edit(native, christmas.patch_native_calendar)),
+        requires=('christmas', 'calendar-panel'))
+    dashboard = QS/'calendar/Dashboard.qml'
+    if dashboard.is_file():
+        run('dashboard-focus', 'Clock panel keyboard', lambda: edit(dashboard, focus_dashboard), requires=('core',))
+        run('calendar:dashboard', 'Google Calendar keyboard', lambda: edit(dashboard, agenda.patch_dashboard), requires=('calendar',))
+    # Remove files retired by older addon releases.
+    plan.blobs += [(QS/'calendar/LegacyCalendar.qml', b'', True), (QS/'AddonDesktopGlass.qml', b'', True)]
+
+    # An addon that is not part of this install loses its card on the settings tabs.
+    for companion in COMPANIONS:
+        if 'core' in plan.applied and companion.name not in plan.applied:
+            for tab in (QS/'guide/AddonsTab.qml', QS/BANNER_TAB):
+                plan.pending[tab] = patch_file(tab, companion.module.remove, plan.pending[tab])
+    if kb in plan.pending:
+        plan.pending[kb] = patch_file(kb, lambda value: remove_inline_settings(value, '--'), plan.pending[kb])
     plan.shader_dirs = [(QS/'seasonal/shaders', 'atmosphere', shader_name), (QS/'capri/shaders', 'sprite', sprite_name)]
-    plan.options = options
     return plan
 
 
@@ -2370,20 +2471,23 @@ def forget_seen_markers():
         pass
 
 
-def record_install(plan, state):
+def record_install(result, options, state):
     channel = 'release' if SOURCE == (DEPLOY/'source').resolve() else 'dev'
     try: version = (SOURCE/'VERSION').read_text().strip() or None
     except OSError: version = None
     if release.read_install_state() is None:   # first install, or a reinstall after an uninstall (an update keeps install.json): the "new" outlines show again
         forget_seen_markers()
-    without = [c.name for c in COMPANIONS if plan.options[c.option]] + (['beamer'] if plan.options['without_beamer'] else [])
+    without = [c.name for c in COMPANIONS if options['without_' + c.name]] + (['beamer'] if options['without_beamer'] else [])
+    old = release.read_install_state() or {}
+    previous = old.get('version') if old.get('version') != version else old.get('previous_version')
     release.write_install_state({
-        'version': version, 'commit': git_commit(), 'channel': channel, 'source': str(SOURCE),
+        'previous_version': previous, 'version': version, 'commit': git_commit(), 'channel': channel, 'source': str(SOURCE),
         'serpantinum_version': state['version'], 'serpantinum_commit': state['commit'],
         'installed_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
-        'without': without, 'manifest': manifest_of(plan),
+        'without': without, 'manifest': result.manifest, 'written': result.written,
+        'disabled': result.disabled, 'skipped': result.skipped,
     })
-    for name in ('VERSION', 'compat.json'):
+    for name in ('VERSION', 'compat.json', 'whatsnew.json'):
         if (SOURCE/name).is_file():
             shutil.copyfile(SOURCE/name, release.state_dir()/name)
 
@@ -2393,47 +2497,221 @@ def say(report, message):
         print(message)
 
 
+# --------------------------------------------------------------------------- staging
+def stock_fetcher(commit):
+    """callable(relative) -> stock bytes of the installed commit (None: not an upstream file); LookupError otherwise."""
+    upstream = Upstream(commit) if commit else None
+
+    def fetch(relative):
+        if upstream is None:
+            raise LookupError('the installed Serpantinum commit is unknown')
+        try:
+            return upstream.fetch(relative)
+        except UpstreamUnavailable as error:
+            raise LookupError(f'no stock copy at Serpantinum {commit}: {error}') from error
+    return fetch
+
+
+@contextlib.contextmanager
+def staged_shell(qs):
+    """Point every shell path at the copy `qs`; commands written into keybinds keep the installed shell."""
+    global QS, LIVE_QS
+    live, previous = QS, LIVE_QS
+    QS, LIVE_QS = qs, live
+    try:
+        yield
+    finally:
+        QS, LIVE_QS = live, previous
+
+
+class Result:
+    """What the shell should look like: `ops` brings the installed files there."""
+    def __init__(self):
+        self.ops, self.touched = [], set()
+        self.manifest, self.written, self.originals = {}, {}, []
+        self.skipped, self.warnings, self.disabled = [], [], None
+
+
+def relative_to_shell(path, root):
+    try: return path.relative_to(root).as_posix()
+    except ValueError: return None
+
+
+def diagnose(plan, stock, stage, cache, sandbox, unattended):
+    """Load the staged shell. Returns (features to leave out -> reason, reason to give up entirely or None, warnings)."""
+    qs, stock_qs = stage/'src/quickshell', stock/'src/quickshell'
+    excluded, warnings = {}, []
+    for path in plan.history:
+        if (path.suffix == '.sh' or path.name == 'serpantinum') and path.is_file():
+            error = verify.shell_syntax(path)
+            if error:
+                for feature in plan.touched_by(path):
+                    excluded[feature] = f'broke a shell script: {error}'
+    if not verify.enabled():
+        return excluded, None, warnings
+    try:
+        failures, partial = verify.check(qs, sandbox)
+        if failures and 'stock' not in cache:
+            cache['stock'] = {f.key for f in verify.check(stock_qs, sandbox)[0]}
+    except verify.Unavailable as error:
+        if unattended:
+            return excluded, f'the patched shell could not be checked ({error})', warnings
+        return excluded, None, [f'The patched shell could not be checked before installing: {error}']
+    if partial:
+        warnings.append('No Wayland session: window components were not checked')
+    for failure in failures:
+        if failure.key in cache.get('stock', ()):
+            continue                  # already broken without us
+        chain = failure.chain or [(failure.target, 0, failure.text)]
+        owners = [plan.blame(qs/name, line) for name, line, _ in chain]
+        guilty = next((o for o in reversed(owners) if o and o != 'core'), None)
+        if guilty:
+            excluded.setdefault(guilty, f'would not load: {failure}')
+            continue
+        files = {name for name, _, _ in chain} | {failure.target}
+        if not any((stock_qs/name).is_file() for name in files):
+            warnings.append(f'An addon screen does not load on this version: {failure}')
+            continue                  # only our own file: the shell itself is unaffected
+        touching = set().union(*(plan.touched_by(qs/name) for name in files)) - {'core'}
+        if not touching:
+            return excluded, f'the patched shell would not load: {failure}', warnings
+        for feature in touching:
+            excluded.setdefault(feature, f'would not load: {failure}')
+    return excluded, None, warnings
+
+
+def prepare(options, state, unattended=False):
+    """Stage the stock shell, apply every addon that fits it, and compare with the installed one. Writes nothing there."""
+    result = Result()
+    live = QS.parent.parent
+    if not (QS/'Shell.qml').is_file():
+        raise InstallError('Serpantinum is not installed', show_path(QS/'Shell.qml'), 'prepare', 'Install Serpantinum first. Nothing was modified.')
+    record = release.read_install_state()
+    with tempfile.TemporaryDirectory(prefix='serpantinum-addons-') as work:
+        work = Path(work)
+        stock, stage = work/'stock', work/'stage'
+        pristine.copy_shell(live, stock)
+        try:
+            result.touched = pristine.clean(stock, record, DEPLOY/'pristine', stock_fetcher(state['commit']))
+        except pristine.Unresolved as error:
+            raise InstallError(f'Cannot recover the stock version of {error.relative}: {error.why}', error.relative, 'prepare',
+                               f'Go online (or clone Serpantinum into {upstream_cache()}) and run the installer again. Nothing was modified.') from error
+        excluded, cache = {}, {}
+        while True:
+            shutil.rmtree(stage, ignore_errors=True)
+            shutil.copytree(stock, stage, symlinks=True)
+            with staged_shell(stage/'src/quickshell'):
+                plan = build_plan(excluded=excluded, **options)
+                ops = shell_ops(plan)
+                for op in ops:
+                    if op[1] == plan.keybinds: continue
+                    if op[0] == 'write': write_atomic(op[1], op[2], op[3])
+                    else: op[1].unlink()
+                manifest = manifest_of(plan)
+            found, reason, warnings = diagnose(plan, stock, stage, cache, work/'sandbox', unattended)
+            fresh = {name: why for name, why in found.items() if name not in excluded}
+            if reason is None and found and not fresh:
+                reason = 'the incompatible addons could not be isolated'
+            if reason or not fresh:
+                break
+            excluded.update(fresh)
+        result.skipped = list(plan.skipped.values())
+        result.warnings = warnings
+        if reason is None:
+            if 'core' not in plan.applied:
+                reason = plan.skipped['core']['reason']
+            elif set(plan.applied) <= {'core', 'beamer', 'shortcut:window-switching'}:
+                reason = 'none of the addons fits this version of the shell'
+        result.disabled = reason
+        final = stock if reason else stage
+        if reason:
+            manifest = {'patched': [], 'created': [], 'keybinds': str(plan.keybinds)}
+        result.manifest = manifest
+
+        wanted = set(result.touched)
+        for op in ops:
+            relative = relative_to_shell(op[1], stage)
+            if relative: wanted.add(relative)
+        for entry in manifest['patched'] + manifest['created']:
+            relative = pristine._root_relative(entry)
+            wanted.add(relative)
+            ours, original = final/relative, stock/relative
+            if not ours.is_file(): continue
+            data, before = ours.read_bytes(), original.read_bytes() if original.is_file() else None
+            if data == before: continue
+            result.written[relative] = {'sha': pristine.digest(data), 'original': None if before is None else pristine.digest(before)}
+            if before is not None: result.originals.append(before)
+
+        deletes, writes = [], []
+        for relative in sorted(wanted):
+            ours, installed = final/relative, live/relative
+            if ours.is_file():
+                data, mode = ours.read_bytes(), stat.S_IMODE(ours.stat().st_mode)
+                if installed.is_file() and installed.read_bytes() == data and stat.S_IMODE(installed.stat().st_mode) == mode: continue
+                writes.append(('write', installed, data, mode))
+            elif installed.is_file() or installed.is_symlink():
+                deletes.append(('delete', installed))
+        # New files first, then type registrations, then the patched files that use them; deletions last.
+        writes.sort(key=lambda op: (op[1].name == 'qmldir') + 2 * op[1].exists())
+        result.ops = writes + deletes
+        if not reason and plan.keybinds in plan.pending:
+            data = plan.pending[plan.keybinds].encode('utf-8')
+            if not (plan.keybinds.is_file() and plan.keybinds.read_bytes() == data):
+                result.ops.append(('write', plan.keybinds, data, _mode_of(plan.keybinds)))
+    return result
+
+
 # --------------------------------------------------------------------------- install
 def install(without_halloween=False, without_capri=False, without_clawd=False, without_tokens=False, check=False, force=False, quiet=False, without_beamer=False,
-            without_calendar=False, without_christmas=False):
+            without_calendar=False, without_christmas=False, unattended=False):
     """Install (or, with check=True, only compute) the addons. Raises InstallError; returns a report dict."""
-    report = {'quiet': quiet, 'changes': 0, 'changed_files': [], 'warnings': [], 'backup': None}
+    report = {'quiet': quiet, 'changes': 0, 'changed_files': [], 'warnings': [], 'backup': None, 'skipped': [], 'disabled': None}
+    options = {'without_halloween': without_halloween, 'without_capri': without_capri, 'without_clawd': without_clawd,
+               'without_tokens': without_tokens, 'without_beamer': without_beamer, 'without_calendar': without_calendar,
+               'without_christmas': without_christmas}
     configure_paths()
     state, status, report['warnings'] = gate(force)
     for warning in report['warnings']:
         say(report, f'warning: {warning}')
     if check:
-        return _install_locked(report, state, check, without_halloween, without_capri, without_clawd, without_tokens, without_beamer, without_calendar, without_christmas)
+        return _install_locked(report, state, options, check, unattended)
     with Lock():
-        return _install_locked(report, state, check, without_halloween, without_capri, without_clawd, without_tokens, without_beamer, without_calendar, without_christmas)
+        return _install_locked(report, state, options, check, unattended)
 
 
-def _install_locked(report, state, check, without_halloween, without_capri, without_clawd, without_tokens, without_beamer, without_calendar=False, without_christmas=False):
-    # Calculate all transformations first. Never partly apply an unknown upstream revision.
-    plan = build_plan(without_halloween, without_capri, without_clawd, without_tokens, without_beamer=without_beamer, without_calendar=without_calendar,
-                      without_christmas=without_christmas)
-    ops = shell_ops(plan)
+def _install_locked(report, state, options, check, unattended):
+    # Everything is computed and loaded in a copy first; the installed shell is only touched with the final result.
+    result = prepare(options, state, unattended)
     extra = deploy_ops()
-    report['changes'] = len(ops) + len(extra)
-    report['changed_files'] = [show_path(op[1]) for op in ops] + ['~deploy/' + os.path.relpath(op[-1], DEPLOY) for op in extra]
+    report['changes'] = len(result.ops) + len(extra)
+    report['changed_files'] = [show_path(op[1]) for op in result.ops] + ['~deploy/' + os.path.relpath(op[-1], DEPLOY) for op in extra]
+    report['skipped'], report['disabled'] = result.skipped, result.disabled
+    for warning in result.warnings:
+        report['warnings'].append(warning)
+        say(report, f'warning: {warning}')
+    for entry in result.skipped:
+        say(report, f"skipped: {entry['label']} — {entry['reason']}")
+    if result.disabled:
+        say(report, f'The addons cannot be installed on this Serpantinum version, the shell stays stock: {result.disabled}')
     if check:
         say(report, f"check ok: {report['changes']} change(s) would be made; nothing was written")
         return report
     # Before any shell file changes: a hooks file we cannot rewrite stops the whole run.
-    if without_clawd:
+    if options['without_clawd']:
         clawd.uninstall_hooks()
     backup = DEPLOY/'backups'/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    keybinds = keybinds_path()
     done = []
     try:
-        for op in ops:
+        for op in result.ops:
             path = op[1]
             existed = path.exists() or path.is_symlink()
             if not backup.exists(): backup.mkdir(parents=True)
-            save_backup(path, backup, plan.keybinds)
+            save_backup(path, backup, keybinds)
             if op[0] == 'write': write_atomic(path, op[2], op[3])
             else: path.unlink()
             done.append((path, existed))
-        if ops: report['backup'] = str(backup)
+        if result.ops: report['backup'] = str(backup)
         for op in extra:
             if op[0] == 'remove':
                 remove_path(op[1])
@@ -2441,20 +2719,74 @@ def _install_locked(report, state, check, without_halloween, without_capri, with
                 op[2].parent.mkdir(parents=True, exist_ok=True)
                 if os.path.lexists(op[2]) and not op[2].is_file(): remove_path(op[2])
                 shutil.copy2(op[1], op[2])
-        record_install(plan, release.serpantinum_state())
+        for data in result.originals:
+            pristine.remember(DEPLOY/'pristine', data)
+        record_install(result, options, release.serpantinum_state())
+        pristine.prune(DEPLOY/'pristine', result.written)
     except BaseException:
         for path, existed in reversed(done):
             try:
-                if existed: restore_backup(path, backup, plan.keybinds)
+                if existed: restore_backup(path, backup, keybinds)
                 else: remove_path(path)
             except OSError:
                 pass
         raise
-    say(report, f"v2 installed: {len(ops)} shell files changed; backups: {backup}")
-    message = tokens.service(DEPLOY, HOME, remove=without_tokens)
-    say(report, message)
-    say(report, agenda.service(DEPLOY, HOME, remove=without_calendar))
-    say(report, beamer_launcher(without_beamer))
+    remove_empty_folders([op[1] for op in result.ops if op[0] == 'delete'])
+    say(report, f"v2 installed: {len(result.ops)} shell files changed; backups: {backup}")
+    say(report, repair.service(SOURCE, HOME))
+    if not result.disabled:
+        say(report, tokens.service(DEPLOY, HOME, remove=options['without_tokens']))
+        say(report, agenda.service(DEPLOY, HOME, remove=options['without_calendar']))
+        say(report, beamer_launcher(options['without_beamer']))
+    return report
+
+
+def remove_empty_folders(deleted):
+    """Folders the addons created and have just emptied (deepest first)."""
+    for directory in sorted({p.parent for p in deleted}, key=lambda d: len(d.parts), reverse=True):
+        while directory != QS and QS in directory.parents:
+            try: directory.rmdir()
+            except OSError: break
+            directory = directory.parent
+
+
+# --------------------------------------------------------------------------- repair
+def repair_shell(quiet=False, settle=3):
+    """Run by the systemd watcher after a shell update and at login. Returns a report, or None when nothing to do."""
+    configure_paths()
+    time.sleep(settle)      # let the Serpantinum installer finish writing
+    record = release.read_install_state()
+    state = release.serpantinum_state()
+    if not (QS/'Shell.qml').is_file():
+        return None
+    reason = repair.needed(record, state, QS.parent.parent)
+    if not reason:
+        if not quiet: print('addons are in place; nothing to repair')
+        return None
+    if not quiet: print(f'repairing: {reason}')
+    repair.wait_for_session()
+    names = [c.name for c in COMPANIONS] + ['beamer']
+    options = {'without_' + name: name in (record.get('without') or []) for name in names}
+    try:
+        for attempt in range(30):
+            try:
+                report = install(force=True, quiet=quiet, unattended=True, **options)
+                break
+            except InstallBusy:
+                if attempt == 29: raise
+                time.sleep(10)
+    except InstallError as error:
+        repair.notify('Addons could not be re-applied', f'{error.message}\nRun addons.py doctor for details.', urgent=True)
+        raise
+    if report['changes'] and repair.reload_shell(QS):
+        time.sleep(settle)      # the notification server is part of the shell that is reloading
+    if report['disabled']:
+        repair.notify('Addons paused', f"Serpantinum {state['version']} is not compatible yet, so the shell was left stock.\n{report['disabled']}", urgent=True)
+    elif report['skipped']:
+        labels = ', '.join(entry['label'] for entry in report['skipped'])
+        repair.notify('Addons re-applied', f"Paused on Serpantinum {state['version']}: {labels}")
+    else:
+        repair.notify('Addons re-applied', f"Everything works on Serpantinum {state['version']}.")
     return report
 
 
@@ -2624,9 +2956,11 @@ def uninstall_targets(state):
         keybinds = Path(manifest['keybinds']) if manifest.get('keybinds') else keybinds_path()
         origin = 'install.json'
     else:
-        plan = build_plan(restore_retired=False)
+        plan = build_plan()
         manifest = manifest_of(plan)
+        found, _ = pristine.candidates(QS.parent.parent, None)
         patched = [Path(os.path.normpath(QS/entry)) for entry in manifest['patched']] + [QS/name for name in WALLPAPER_FILES]
+        patched += [QS.parent.parent/relative for relative in sorted(found)]
         created = [Path(os.path.normpath(QS/entry)) for entry in manifest['created']]
         keybinds = plan.keybinds
         origin = 'the installer mappings (no install.json)'
@@ -2752,10 +3086,11 @@ def _uninstall_locked(report, purge, check):
         write_atomic(keybinds, keybind_new.encode('utf-8'), _mode_of(keybinds))
         report['removed'].append(f'managed blocks in {keybinds}')
     report['kept'].append(f'everything else in {keybinds}' if keybinds.exists() else str(keybinds))
+    say(report, repair.service(SOURCE, HOME, remove=True))
     say(report, tokens.service(DEPLOY, HOME, remove=True))
     say(report, agenda.service(DEPLOY, HOME, remove=True))
     stop_wallpaper_unit(report)
-    for leftover in ('scripts', 'install.py', 'payload'):
+    for leftover in ('scripts', 'install.py', 'payload', 'pristine'):
         if SOURCE == DEPLOY.resolve(): break    # the checkout itself lives at DEPLOY: never delete it
         if os.path.lexists(DEPLOY/leftover):
             remove_path(DEPLOY/leftover)
@@ -2778,7 +3113,7 @@ def _uninstall_locked(report, purge, check):
             remove_path(state_dir)
             report['removed'].append(f'{state_dir} (addons state)')
     else:
-        for name in ('install.json', 'compat.json', 'VERSION'):
+        for name in ('install.json', 'compat.json', 'VERSION', 'whatsnew.json', 'whatsnew.seen'):
             if (state_dir/name).is_file():
                 (state_dir/name).unlink()
                 report['removed'].append(str(state_dir/name))
@@ -2817,6 +3152,7 @@ def main(argv=None):
     parser.add_argument('--uninstall', action='store_true', help='Restore Serpantinum from its upstream commit and remove the addons')
     parser.add_argument('--purge', action='store_true', help='With --uninstall: also delete addon state and data (tokens DB, Capri/Clawd state)')
     parser.add_argument('--force', action='store_true', help='Install even when Serpantinum is older than the supported minimum')
+    parser.add_argument('--repair', action='store_true', help='Re-apply the last install if a shell update replaced it (run by the update watcher)')
     args = parser.parse_args(argv)
     if args.purge and not args.uninstall:
         parser.error('--purge only works together with --uninstall')
@@ -2824,7 +3160,9 @@ def main(argv=None):
     userpath.extend_environ()
     report, errors, code = {}, [], 0
     try:
-        if args.uninstall:
+        if args.repair:
+            report = repair_shell(quiet=args.json) or {}
+        elif args.uninstall:
             report = uninstall(purge=args.purge, check=args.check, quiet=args.json)
         else:
             report = install(without_halloween=args.without_halloween, without_capri=args.without_capri, without_clawd=args.without_clawd,
@@ -2833,6 +3171,10 @@ def main(argv=None):
     except InstallError as error:
         errors, code = [error], error.code
         if not args.json: print_error(error)
+    if report.get('disabled') and not args.repair:
+        errors, code = [InstallError(f"No addon could be installed: {report['disabled']}", patch='verify',
+                                     hint=f'The shell is left stock. Check for an addons update or open an issue at {ISSUES}')], 2
+        if not args.json: print_error(errors[0])
     if args.json:
         try:
             state = release.serpantinum_state()
@@ -2841,7 +3183,7 @@ def main(argv=None):
             state, status = {}, 'unknown'
         output = {'ok': not errors, 'changes': report.get('changes', 0), 'serpantinum': state, 'compat': status,
                   'errors': [e.as_dict() for e in errors]}
-        output.update({k: report[k] for k in ('changed_files', 'warnings', 'backup', 'removed', 'restored', 'kept') if k in report})
+        output.update({k: report[k] for k in ('changed_files', 'warnings', 'backup', 'removed', 'restored', 'kept', 'skipped', 'disabled') if k in report})
         print(json.dumps(output, indent=2))
     return code
 
