@@ -1,6 +1,6 @@
 """Connection feedback on the network panel (wifi, ethernet and bluetooth).
 
-A card being connected shows a shimmer sweep and a pulsing accent outline; a failed one shakes, turns red and shows the reason
+A card being connected shows a breathing accent fill and a pulsing outline; a failed one shakes, turns red and shows the reason
 (wrong password, timeout, device out of range...). Before this the card was only disabled, then flashed red.
 Fail-closed (an anchor must occur exactly once), idempotent (marker present -> unchanged), own MARK.
 """
@@ -67,27 +67,6 @@ def patch_popup(text):
 
 
 INDICATORS = '''                // BEGIN %s
-                Item {
-                    id: feedbackShimmer
-                    anchors.fill: parent; anchors.margins: window.s(1)
-                    z: 4; clip: true; visible: isMyBusy; opacity: 0.9
-                    Rectangle {
-                        id: shimmerBar
-                        width: parent.width * 0.45; height: parent.height
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0.0; color: "transparent" }
-                            GradientStop { position: 0.5; color: Qt.alpha(window.activeColor, 0.35) }
-                            GradientStop { position: 1.0; color: "transparent" }
-                        }
-                        SequentialAnimation on x {
-                            loops: Animation.Infinite
-                            running: window.visible && isMyBusy
-                            NumberAnimation { from: -shimmerBar.width; to: feedbackShimmer.width; duration: 1100; easing.type: Easing.InOutSine }
-                            PauseAnimation { duration: 150 }
-                        }
-                    }
-                }
                 Rectangle {
                     z: 4; anchors.fill: parent
                     radius: ThemeBackend.borderRadius; color: "transparent"
@@ -135,10 +114,23 @@ def patch_cards(text):
     text = _swap(text, '            property string myButtonIcon: typeof icon !== "undefined" ? icon : ""\n',
                  f'''            // BEGIN {MARK}
             readonly property string feedbackText: isFailed && !isMyBusy ? (window.failedMessage || "Connection failed") : ""
-            readonly property bool hasFeedback: isMyBusy || isFailed
+            readonly property bool hasFeedback: isFailed && !isMyBusy
             property string myButtonText: feedbackText !== "" ? feedbackText : baseButtonText
             // END {MARK}
             property string myButtonIcon: typeof icon !== "undefined" ? icon : ""\n''', 'Card icon')
+    text = _swap(text, '            property real myFillLevel: isCurrentlyConnected ? 1.0 : 0.0\n',
+                 f'''            // BEGIN {MARK}
+            // While connecting the card's own accent fill breathes in and out; it completes when the link comes up.
+            property real busyLevel: 0.12
+            SequentialAnimation on busyLevel {{
+                loops: Animation.Infinite
+                running: window.visible && isMyBusy
+                NumberAnimation {{ from: 0.12; to: 0.55; duration: 900; easing.type: Easing.InOutSine }}
+                NumberAnimation {{ from: 0.55; to: 0.12; duration: 900; easing.type: Easing.InOutSine }}
+            }}
+            property real myFillLevel: isCurrentlyConnected ? 1.0 : (isMyBusy ? busyLevel : 0.0)
+            // END {MARK}
+''', 'Card fill')
     text = _swap(text, 'width: floatCardDelegateContainer.width - window.s(20) - (overlayIcon.visible ? overlayIcon.implicitWidth + window.s(6) : 0)',
                  'width: floatCardDelegateContainer.width - window.s(20) - (overlayIcon.visible ? overlayIcon.implicitWidth + window.s(6) : 0) - (hasFeedback ? window.s(30) : 0)', 'Card marquee')
     return _swap(text, '                Item {\n                    id: filledClipItem\n', INDICATORS + '                Item {\n                    id: filledClipItem\n', 'Card overlay')
