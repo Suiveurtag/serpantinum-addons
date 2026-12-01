@@ -38,6 +38,9 @@ TIME_CANVAS = ('            anchors.fill: parent\n            onWidthChanged: re
                f'            anchors.fill: parent\n            visible: !Christmas.present /* {MARK} lights */\n            onWidthChanged: requestPaint()\n')
 TIME_BULBS = _swapped('model: 5\n', 'model: Christmas.present ? 0 : 5')
 SWAPS = (PANEL_BULBS, STRAND_CANVAS, STRAND_BULBS, MEDIA_CANVAS, MEDIA_BULBS, PILL_BULBS, TIME_CANVAS, TIME_BULBS)
+FLOATING_BUILTIN_GARLAND = _swapped('        visible: opacity > 0.01\n',
+                                   '        visible: opacity > 0.01 && !Christmas.present')
+SWAPS += (FLOATING_BUILTIN_GARLAND,)
 
 
 def _swap(text, pair):
@@ -82,8 +85,13 @@ SWAPS += (CLOCK_OFF,)
 
 
 def patch_floating_strand(text):
-    text = insert(text, '            id: garlandCanvas\n', 'strand off', 'visible: !Christmas.present\n')
-    text = _swap(text, PANEL_BULBS)
+    if 'model: decor.garlandBulbs\n' in text or 'model: Christmas.present ? [] : decor.garlandBulbs\n' in text:
+        text = insert(text, '            id: garlandCanvas\n', 'strand off', 'visible: !Christmas.present\n')
+        text = _swap(text, PANEL_BULBS)
+    else:
+        # Serpantinum 2.6.2 draws the native garland with a ShaderEffect instead
+        # of a bulb Repeater; hide its complete layer while our garland is active.
+        text = _swap(text, FLOATING_BUILTIN_GARLAND)
     geometry = ('x: decor.garlandLeftInset; y: decor.garlandHookY; height: 18 * decor.u\n'
                 '    width: Math.max(0, decor.width - decor.garlandLeftInset - decor.garlandRightInset)')
     return _lights(text, '        id: wideGarlandLayer\n', geometry, '0.7 * decor.u', 31)
@@ -560,9 +568,23 @@ if (Christmas.preset && !themeTabRoot.systemPresets.some(p => p.name === "Christ
 
 def patch_presets_tab(text):
     # Applying the shell's built-in Christmas preset switches the banner on with it.
-    return insert(text, '        Config.replaceSettings(withLocalMachineSettings(withInstalledDockApps(settings)));\n', 'preset banner', '''
-if (preset.isSystem && preset.name === "Christmas") Christmas.presetApplied();
-''')
+    name = 'preset banner'
+    text = re.sub(r'^[ \t]*// BEGIN ' + MARK + ' ' + re.escape(name) + r'\n.*?^[ \t]*// END ' + MARK + ' ' + re.escape(name) + r'\n',
+                  '', text, flags=re.S | re.M)
+    anchor = re.compile(
+        r'(?m)^(?P<indent>[ \t]*)Config\.replaceSettings\(\s*'
+        r'(?:CommunityPresets\.)?withLocalMachineSettings\(\s*'
+        r'(?:CommunityPresets\.)?withInstalledDockApps\(settings\)\s*\)\s*\);[ \t]*\n'
+    )
+    matches = list(anchor.finditer(text))
+    if len(matches) != 1:
+        raise ValueError('Christmas anchor changed: preset banner (settings preset apply)')
+    match = matches[0]
+    indent = match.group('indent')
+    block = (indent + '// BEGIN ' + MARK + ' ' + name + '\n'
+             + indent + 'if (preset.isSystem && preset.name === "Christmas") Christmas.presetApplied();\n'
+             + indent + '// END ' + MARK + ' ' + name + '\n')
+    return text[:match.end()] + block + text[match.end():]
 
 
 def patch_christmas_update(text):

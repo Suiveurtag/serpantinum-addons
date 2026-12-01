@@ -171,8 +171,9 @@ def patch_guide(text):
             ]
         },'''
     # v2.2.8 moved guide navigation and content into a model-driven loader.
-    # Register addon tabs in that model so upstream handles the sidebar and content.
-    if 'property var tabsModel: [' in text:
+    # Serpantinum 2.6.2 keeps the source list as tabsDefinition and derives
+    # tabsModel from it; patch either source model so upstream still owns the UI.
+    if re.search(r'\b(?:readonly\s+)?property\s+var\s+(?:tabsModel|tabsDefinition)\s*:\s*\[', text):
         if addons_entry in text:
             text = text.replace(addons_entry, addons_entry_with_subtabs, 1)
         if '// BEGIN serpantinum-addons-v2 tabs' not in text:
@@ -315,8 +316,28 @@ def patch_guide_sidebar(text):
     for old, new, already_patched in changes:
         if old in text:
             text = text.replace(old, new, 1)
-        elif not already_patched:
+        elif not already_patched and not ('subtabItem.modelData.key' in old and 'subRow.entry.key' in text):
             raise InstallError('Guide sidebar title anchor changed')
+
+    # Serpantinum 2.6.2 moved subtab labels into the reusable SubRow component.
+    # Give each row its owning tab so labels still resolve through the guide model.
+    old_subrow_title = 'text: I18n.t("guide.tabs." + (subRow.entry.key || subRow.entry.id).toLowerCase(), subRow.entry.name || subRow.entry.id)'
+    new_subrow_title = 'text: popup.resolveSubtabTitle(subRow.parentTabKey, subRow.entry.key || subRow.entry.id)'
+    if old_subrow_title in text:
+        entry_anchor = '        property var entry\n        property bool isCurrent: false'
+        if text.count(entry_anchor) != 1:
+            raise InstallError('Guide sidebar subrow property anchor changed')
+        text = text.replace(entry_anchor,
+                            '        property var entry\n        property string parentTabKey: ""\n        property bool isCurrent: false', 1)
+        row_anchor = '                                            entry: subBlock.entry\n'
+        child_anchor = '                                                        entry: modelData\n'
+        if text.count(row_anchor) != 1 or text.count(child_anchor) != 1:
+            raise InstallError('Guide sidebar subrow owner anchor changed')
+        text = text.replace(row_anchor, row_anchor + '                                            parentTabKey: tabDelegate.modelData.key || tabDelegate.modelData.id\n', 1)
+        text = text.replace(child_anchor, child_anchor + '                                                        parentTabKey: tabDelegate.modelData.key || tabDelegate.modelData.id\n', 1)
+        text = text.replace(old_subrow_title, new_subrow_title, 1)
+    elif new_subrow_title not in text:
+        raise InstallError('Guide sidebar subrow title anchor changed')
     return text
 
 
@@ -721,6 +742,10 @@ def patch_left_face(text):
                 index: menuItem.index
                 readonly property string itemId: menuItem.itemId
 ''', 1)
+        text = text.replace('                id: normalButton\n                modelData: menuItem.modelData\n                index: menuItem.index\n                readonly property string itemId: menuItem.itemId\n',
+                            '                id: normalButton\n                readonly property string itemId: menuItem.itemId\n', 1)
+        text = text.replace('                slot: index\n', '                slot: menuItem.index\n', 1)
+        text = text.replace('                slotId: modelData\n', '                slotId: menuItem.itemId\n', 1)
         return text
     import re
     pattern = re.compile(r'(?m)^[ \t]*// BEGIN serpantinum-addons-v2 update button\n.*?^[ \t]*// END serpantinum-addons-v2 update button\n\n?', re.S)
@@ -739,7 +764,9 @@ def patch_left_face(text):
     start = text.index('            MenuButton {\n                id: menuItem\n', text.index(repeater_anchor))
     end = text.index('\n            }\n        }\n    }', start) + len('\n            }')
     original = text[start:end]
-    normal = original.replace('id: menuItem\n                required property string modelData\n                required property int index\n                readonly property string itemId: modelData', 'id: normalButton\n                modelData: menuItem.modelData\n                index: menuItem.index\n                readonly property string itemId: menuItem.itemId', 1)
+    normal = original.replace('id: menuItem\n                required property string modelData\n                required property int index\n                readonly property string itemId: modelData', 'id: normalButton\n                readonly property string itemId: menuItem.itemId', 1)
+    normal = normal.replace('                slot: index\n', '                slot: menuItem.index\n', 1)
+    normal = normal.replace('                slotId: modelData\n', '                slotId: menuItem.itemId\n', 1)
     update = LEFT_FACE_UPDATE_ITEM.split('        UpdateButton {\n', 1)[1].split('\n        }\n', 1)[0]
     update = update.replace('            visible: root.showUpdate && (root.isPreview || root.updateState !== "")\n', '')
     delegate = ("            // serpantinum-addons-v2 ordered update delegate\n            Item {\n                id: menuItem\n                required property string modelData\n                required property int index\n                readonly property string itemId: modelData\n                width: root.isVertical ? root.s(root.isCompact ? 28 : 30) : root.s(root.isCompact ? 30 : 32)\n                height: root.s(root.isCompact ? 28 : 30)\n                visible: itemId !== \"update\" || root.isPreview || root.updateState !== \"\"\n                Loader { anchors.fill: parent; sourceComponent: menuItem.itemId === \"update\" ? updateComponent : normalComponent }\n                Component {\n                    id: normalComponent\n" + normal + "\n                }\n                Component {\n                    id: updateComponent\n                    UpdateButton {\n" + update + "\n                    }\n                }\n            }")
