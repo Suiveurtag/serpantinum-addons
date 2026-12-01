@@ -59,6 +59,26 @@ def compare(a, b) -> int:
     return (pa > pb) - (pa < pb)
 
 
+
+def addons_version(s) -> str:
+    m = re.fullmatch(r"v?(\d+\.\d+\.\d+)(?:-([1-9]\d*))?", str(s or ""))
+    return (m.group(1) + ("-" + m.group(2) if m.group(2) else "")) if m else ""
+
+
+def compare_addons(a, b) -> int:
+    def key(value):
+        version = addons_version(value)
+        if not version:
+            return (*parse_version(value), 0)
+        base, _, suffix = version.partition("-")
+        return (*parse_version(base), int(suffix or 0))
+    pa, pb = key(a), key(b)
+    n = max(len(pa), len(pb))
+    pa += (0,) * (n - len(pa))
+    pb += (0,) * (n - len(pb))
+    return (pa > pb) - (pa < pb)
+
+
 def serpantinum_state() -> dict:
     home = Path(os.environ.get("SERPANTINUM_HOME") or _xdg_data() / "serpantinum")
     version = commit = None
@@ -211,7 +231,7 @@ def latest_release(force=False, fetch=None) -> dict:
             compat = {}
         data = {
             "tag": tag,
-            "version": ".".join(map(str, parse_version(tag))),
+            "version": addons_version(tag),
             "url": j.get("html_url"),
             "notes": j.get("body") or "",
             "compat": compat if isinstance(compat, dict) else {},
@@ -287,7 +307,7 @@ def check(force=False, fetch=None) -> dict:
         return out
     out["remote"] = rel.get("version")
     out["notes_url"] = rel.get("url")
-    newer = bool(rel) and compare(rel.get("version"), local) > 0
+    newer = bool(rel) and compare_addons(rel.get("version"), local) > 0
     if newer:
         up = upstream_latest_version(fetch=fetch)
         rmin = ((rel.get("compat") or {}).get("serpantinum") or {}).get("min")

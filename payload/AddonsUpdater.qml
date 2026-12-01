@@ -31,7 +31,7 @@ QtObject {
     readonly property string installerBase: "https://raw.githubusercontent.com/Suiveurtag/serpantinum-addons/"
     // Pinned to the release tag when a version is known (validated, so nothing can be injected); main otherwise.
     readonly property string installerRef: {
-        let ok = /^[0-9]+(\.[0-9]+)*$/;
+        let ok = /^[0-9]+(\.[0-9]+)*(-[1-9][0-9]*)?$/;
         if (ok.test(root.remoteVersion)) return "v" + root.remoteVersion;
         if (ok.test(root.localVersion)) return "v" + root.localVersion;
         return "main";

@@ -190,7 +190,7 @@ def preflight(ctx) -> Pre:
         except Exception as e:
             pre.release_error = str(e) or e.__class__.__name__
     base = pre.current or local_version()
-    if pre.release and rel.compare(pre.release.get("version"), base) > 0:
+    if pre.release and rel.compare_addons(pre.release.get("version"), base) > 0:
         pre.newer = pre.release.get("version")
     if inst:
         pre.reinstall_needed = (inst.get("serpantinum_version") != ss.get("version")

@@ -85,6 +85,14 @@ class TestVersions(unittest.TestCase):
         self.assertEqual(ar.compare("2.0", "2.0.1"), -1)
         self.assertEqual(ar.compare("2.10.0", "2.9.0"), 1)
 
+    def test_compatibility_revisions(self):
+        for old, new in [("2.1.4", "2.1.4-1"), ("2.1.4-1", "2.1.4-2"),
+                         ("2.1.4-9", "2.1.4-10"), ("2.1.4-99", "2.2.0")]:
+            self.assertGreater(ar.compare_addons(new, old), 0)
+            self.assertLess(ar.compare_addons(old, new), 0)
+        self.assertEqual(ar.addons_version("v2.1.4-1"), "2.1.4-1")
+        self.assertEqual(ar.addons_version("v2.1.4-1/../../main"), "")
+
     def test_compat_status(self):
         c = {"serpantinum": {"min": "2.3.2", "tested": "2.3.2"}}
         self.assertEqual(ar.compat_status("2.3.2", c), "ok")
@@ -153,6 +161,11 @@ class TestCheck(Base):
         self.assertEqual(r["remote"], "2.1.0")
         self.assertEqual(set(r), {"state", "local", "remote", "serpantinum", "compat",
                                   "notes_url", "checked_at", "error"})
+
+    def test_compatibility_revision_is_available(self):
+        self.install(version="2.1.4")
+        result = ar.check(force=True, fetch=make_fetch(release="2.1.4-1"))
+        self.assertEqual((result["state"], result["remote"]), ("available", "2.1.4-1"))
 
     def test_dev(self):
         self.install(channel="dev")

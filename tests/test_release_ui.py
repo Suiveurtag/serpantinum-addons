@@ -93,7 +93,7 @@ class ReleaseUiTests(unittest.TestCase):
         self.assertTrue(text.startswith('pragma Singleton'))
         for token in ['if (proc.running) return', 'JSON.parse', 'catch (e)', 'interval: 60 * 60 * 1000', 'function check(force)',
                       'updateAvailable', 'needsReinstall', 'attention', 'kitty --hold', '${TERM:-xterm} -hold -e',
-                      'curl -fsSL', 'https://raw.githubusercontent.com/Suiveurtag/serpantinum-addons/', 'installerRef', '"/install/install.sh"', r'/^[0-9]+(\.[0-9]+)*$/', '"main"',
+                      'curl -fsSL', 'https://raw.githubusercontent.com/Suiveurtag/serpantinum-addons/', 'installerRef', '"/install/install.sh"', r'/^[0-9]+(\.[0-9]+)*(-[1-9][0-9]*)?$/', '"main"',
                       'source/install/install.sh', '"--force"', 'addons_release.py']:
             self.assertIn(token, text)
         match = re.search(r'allowedArgs: (\[[^\]]*\])', text)

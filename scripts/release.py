@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import addons_release as ar  # noqa: E402
 
-SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:-[1-9]\d*)?$")
 DRY = False
 PROBLEMS = []
 
@@ -70,12 +70,12 @@ def main():
     # 1. version
     current = (ROOT / "VERSION").read_text().strip()
     if not SEMVER.match(v):
-        fail(f"'{a.version}' is not a valid X.Y.Z version")
-    elif ar.compare(v, current) == 0 and not subprocess.run(
+        fail(f"'{a.version}' is not a valid X.Y.Z or X.Y.Z-N version")
+    elif ar.compare_addons(v, current) == 0 and not subprocess.run(
             ["git", "rev-parse", "-q", "--verify", f"refs/tags/v{v}"], cwd=ROOT,
             capture_output=True).returncode == 0:
         ok(f"version {v} (first release of the current VERSION, tag v{v} does not exist yet)")
-    elif ar.compare(v, current) <= 0:
+    elif ar.compare_addons(v, current) <= 0:
         fail(f"{v} is not greater than current VERSION {current}", "pick a higher version")
     else:
         ok(f"version {current} -> {v}")
