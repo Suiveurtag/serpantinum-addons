@@ -25,11 +25,31 @@ Item {
         checkProcess.running = true;
     }
 
+    // The Christmas banner is highlighted once after its update: armed here, played the first time the Banners tab shows.
+    property bool bannerPending: false
+    property bool bannerHighlight: false
+
+    function playBannerHighlight() {
+        if (!root.bannerPending) return;
+        root.bannerPending = false;
+        root.bannerHighlight = true;
+        bannerHighlightTimer.restart();
+    }
+
     function dismiss() {
         if (!root.release) return;
-        if (!root.preview) Quickshell.execDetached(["python3", root.helper, "seen", String(root.release.current)]);
+        if (!root.preview) {
+            Quickshell.execDetached(["python3", root.helper, "seen", String(root.release.current)]);
+            if (root.release.theme === "christmas") root.bannerPending = true;
+        }
         root.ready = false;
         root.release = null;
+    }
+
+    Timer {
+        id: bannerHighlightTimer
+        interval: 2600
+        onTriggered: root.bannerHighlight = false
     }
 
     function apply(text) {
