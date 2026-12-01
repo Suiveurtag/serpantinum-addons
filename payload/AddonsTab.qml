@@ -101,7 +101,7 @@ Item {
             }
             SettingsRow {
                 rootObj: root.rootObj; settingId: "addons_bar_outlines"; searchTab: "addons"; searchKeywords: "bar outline panel open contour barre panneau animation effects"
-                title: "Animated bar outlines"; description: "Outline the bar button (or its whole group) while its panel is open, and the AI tokens item on hover."; icon: "󱓼"
+                title: "Animated bar outlines"; description: "Outline the bar button (or its whole group) while its panel is open."; icon: "󱓼"
                 Toggle {
                     checked: Config.getSetting("addonsV2BarOutlines", false)
                     accentColor: ThemeBackend.mauve

@@ -55,8 +55,25 @@ Scope {
     readonly property bool present: enabled || outro.running
     Timer { id: outro; interval: 900 }
     onEnabledChanged: {
+        syncLockIntro();
         if (!enabled) outro.restart();
         else if (armed) { switchedOnAt = Date.now(); introSerial++; lightsOnSerial++; }
+    }
+
+    // The blizzard lock intro (intro id "christmas") follows the banner like the other banner effects: it joins the
+    // lock intro pool with the banner, and leaves it again with the banner unless it was already in the pool before.
+    function syncLockIntro(): void {
+        if (!Config.dataReady) return;
+        const lock = Config.getSetting("lockscreen", {}) || {};
+        const pool = Array.isArray(lock.introPool) ? lock.introPool.slice() : [];
+        const added = Config.getSetting("addonsV2ChristmasLockIntro", false) === true;
+        if (enabled && pool.indexOf("christmas") === -1) {
+            Config.setSetting("addonsV2ChristmasLockIntro", true);
+            Config.setSetting("lockscreen.introPool", pool.concat(["christmas"]));
+        } else if (!enabled && added) {
+            Config.setSetting("addonsV2ChristmasLockIntro", false);
+            Config.setSetting("lockscreen.introPool", pool.filter(id => id !== "christmas"));
+        }
     }
     // The intro's windows are created by the same switch, after the serial moved: they check this on creation.
     property double switchedOnAt: 0

@@ -58,15 +58,22 @@ Item {
             // END serpantinum-christmas-v2 option
             SnowHushCard { rootObj: root.rootObj; Layout.bottomMargin: rootObj.s(6) }
             // BEGIN serpantinum-clawd-v2 option
-            ClawdSettings { rootObj: root.rootObj; viewport: addonsViewport; Layout.bottomMargin: rootObj.s(6) }
+            ClawdSettings { id: clawdBanner; rootObj: root.rootObj; viewport: addonsViewport; Layout.bottomMargin: rootObj.s(6) }
             // END serpantinum-clawd-v2 option
             BannerDivider { label: "ARCHIVE" }
             // BEGIN serpantinum-night-v2 option
-            HalloweenCard { rootObj: root.rootObj; Layout.bottomMargin: rootObj.s(6) }
+            HalloweenCard { id: nightBanner; rootObj: root.rootObj; Layout.bottomMargin: rootObj.s(6) }
             // END serpantinum-night-v2 option
             // BEGIN serpantinum-capri-v2 option
-            CapriSettings { rootObj: root.rootObj; viewport: addonsViewport; Layout.bottomMargin: rootObj.s(6) }
+            CapriSettings { id: capriBanner; rootObj: root.rootObj; viewport: addonsViewport; Layout.bottomMargin: rootObj.s(6) }
             // END serpantinum-capri-v2 option
         }
+        // One-time highlight of the banners not seen yet (AddonsWhatsNew.bannerIsNew). Sits over the cards, outside the layout.
+        AddonButtonEffect { x: clawdBanner.x; y: clawdBanner.y; width: clawdBanner.width; height: clawdBanner.height
+            cornerRadius: ThemeBackend.borderRadius; active: AddonsWhatsNew.bannerIsNew("clawd") }
+        AddonButtonEffect { x: nightBanner.x; y: nightBanner.y; width: nightBanner.width; height: nightBanner.height
+            cornerRadius: ThemeBackend.borderRadius; active: AddonsWhatsNew.bannerIsNew("night") }
+        AddonButtonEffect { x: capriBanner.x; y: capriBanner.y; width: capriBanner.width; height: capriBanner.height
+            cornerRadius: ThemeBackend.borderRadius; active: AddonsWhatsNew.bannerIsNew("capri") }
     }
 }

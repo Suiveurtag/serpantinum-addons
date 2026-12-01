@@ -81,17 +81,41 @@ CLOCK_OFF = ('model: decor.garlandBulbs\n', f'model: [] /* {MARK} lights */\n')
 SWAPS += (CLOCK_OFF,)
 
 
+FLOATING_NATIVE_GARLAND = _swapped('        visible: opacity > 0.01\n',
+                                   '        visible: opacity > 0.01 && !Christmas.present')
+
+
 def patch_floating_strand(text):
     # Serpantinum 2.6 draws Quick Actions garland bulbs in a shader layer and
-    # no longer exposes the legacy `decor.garlandBulbs` repeater. Its native
-    # garland remains visible while the addon adds its overlay strand.
+    # no longer exposes the legacy `decor.garlandBulbs` repeater. The addon lights
+    # replace that native top garland while the banner is on: its layer is hidden,
+    # and the lights sit on `decor`, not inside the layer, so they stay visible.
     if 'id: wideGarlandLayer' in text and 'decor.garlandBulbs' not in text:
-        return text
-    text = insert(text, '            id: garlandCanvas\n', 'strand off', 'visible: !Christmas.present\n')
-    text = _swap(text, PANEL_BULBS)
+        text = _swap(text, FLOATING_NATIVE_GARLAND)
+    else:
+        text = insert(text, '            id: garlandCanvas\n', 'strand off', 'visible: !Christmas.present\n')
+        text = _swap(text, PANEL_BULBS)
     geometry = ('x: decor.garlandLeftInset; y: decor.garlandHookY; height: 18 * decor.u\n'
                 '    width: Math.max(0, decor.width - decor.garlandLeftInset - decor.garlandRightInset)')
-    return _lights(text, '        id: wideGarlandLayer\n', geometry, '0.7 * decor.u', 31)
+    return _lights(text, '    id: decor\n', geometry, '0.7 * decor.u', 31)
+
+
+def _bar_face_strand(seed):
+    """Bar modules (actions, system monitor): the garland runs along the face while the banner is on, like the tray's."""
+    def patch(text):
+        return insert(text, '    id: root\n', 'face lights', f'''
+Loader {{
+    anchors.fill: parent
+    z: 2
+    enabled: false
+    active: Christmas.present && root.isFaceVisible
+    sourceComponent: ChristmasGarland {{
+        edge: root.isVertical ? (root.barWindow && root.barWindow.barPosition === "right" ? "right" : "left") : "top"
+        seed: {seed}
+    }}
+}}
+''')
+    return patch
 
 
 def patch_widget_garland(text):
@@ -658,6 +682,7 @@ def transformations(qs):
                      qs/'bar/faces/tray/TrayFace.qml': patch_tray_strand,
                      qs/'bar/faces/media/MediaChristmasDecor.qml': patch_media_strand,
                      qs/'bar/faces/christmas/FestivePillDecor.qml': patch_pill_strand,
-                     qs/'bar/faces/timedate/ChristmasFace.qml': patch_time_strand})
+                     qs/'bar/faces/timedate/ChristmasFace.qml': patch_time_strand,
+                     qs/'bar/faces/sysmon/SysMonFace.qml': _bar_face_strand(61)})
     result.update({path: transform for path, transform in optional.items() if path.is_file()})
     return result

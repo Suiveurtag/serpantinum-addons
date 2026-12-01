@@ -371,8 +371,35 @@ def _seen_path() -> Path:
     return state_dir() / "whatsnew.seen"
 
 
+def welcome_due() -> bool:
+    """First run after a fresh install: installed, never welcomed, and no "what's new" seen yet (an upgrade has one)."""
+    return (read_install_state() is not None
+            and not (state_dir() / "welcomed").exists() and not _seen_path().exists())
+
+
+WELCOME_GROUPS = [
+    {"addon": "Serpantinum Addons", "notes": [
+        "Extra features on top of Serpantinum: Christmas, Snow Hush, Clawd, Calendar, AI Tokens and more",
+        "Everything is set up in Addons, in the settings window: each addon has its own options there",
+        "Each new option is highlighted once, the first time you see it",
+    ]},
+    {"addon": "Updates", "notes": [
+        "The addons update from the settings window, and the update icon in the bar actions tells you when one is out",
+    ]},
+]
+
+
+def welcome_release(current) -> dict:
+    """The first-install card: explains the addons, then the Exit button of the pop-up opens their options."""
+    return {"show": True, "welcome": True, "current": current, "previous": "", "kind": "overhaul",
+            "title": "Welcome to Serpantinum Addons", "theme": "",
+            "groups": [{"addon": g["addon"], "notes": list(g["notes"])} for g in WELCOME_GROUPS]}
+
+
 def whats_new(force=False) -> dict:
     """What the pop-up shows: every release since the one last seen, up to the installed one."""
+    if not force and welcome_due():
+        return welcome_release((read_install_state() or {}).get("version"))
     entries = sorted(load_whatsnew(), key=lambda e: addons_key(e["version"]), reverse=True)
     inst = read_install_state() or {}
     current = inst.get("version")
@@ -424,6 +451,8 @@ def main(argv=None) -> int:
             print(json.dumps(whats_new(force="--force" in argv)))
         elif cmd == "seen":
             mark_seen(argv[1])
+        elif cmd == "welcomed":
+            _atomic_write(state_dir() / "welcomed", "1\n")
         elif cmd == "source":
             # Checkout the addons were installed from (dev clone or managed source).
             print((read_install_state() or {}).get("source") or "")

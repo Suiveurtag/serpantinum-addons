@@ -58,7 +58,7 @@ def patch_sidebar(text):
     row = _block(' ' * 44, 'banners highlight', [
         'AddonButtonEffect {',
         '    anchors.fill: parent',
-        '    active: AddonsWhatsNew.bannerHighlight && mainRow.entry.key === "addons_banners"',
+        '    active: (AddonsWhatsNew.bannerPending || AddonsWhatsNew.bannerHighlight) && mainRow.entry.key === "addons_banners"',
         '    cornerRadius: ThemeBackend.borderRadius',
         '}',
     ])
@@ -142,6 +142,34 @@ def _qmldir_patch(path):
     return patch
 
 
+def patch_drag_chip(text):
+    """The "Update" chip of Bar → Modules → Buttons is outlined once, the first time it is shown (addonsV2SeenNew "update").
+    The bar's own update icon is not outlined: the chip is where the user drags it."""
+    chip = _block(' ' * 28, 'update chip state', [
+        'property bool updateOutline: false',
+        'Component.onCompleted: {',
+        '    if (chipId !== "update") return;',
+        '    const ids = Config.getSetting("addonsV2SeenNew", []);',
+        '    if (Array.isArray(ids) && ids.indexOf("update") !== -1) return;',
+        '    updateOutline = true;',
+        '    Config.setSetting("addonsV2SeenNew", (Array.isArray(ids) ? ids : []).concat(["update"]));',
+        '}',
+        'Timer { interval: 2600; running: chip.updateOutline; onTriggered: chip.updateOutline = false }',
+        '',
+    ])
+    text = _insert(text, 'update chip state', '                            readonly property real btnWidth: btn.implicitWidth\n',
+                   chip, True, 'Drag chip width')
+    outline = _block(' ' * 32, 'update chip outline', [
+        'AddonButtonEffect {',
+        '    anchors.fill: btn',
+        '    cornerRadius: ThemeBackend.borderRadius',
+        '    active: chip.updateOutline',
+        '}',
+    ])
+    return _insert(text, 'update chip outline', '                                    textFontSize: editor.s(12)\n                                }\n',
+                   outline, True, 'Drag chip button')
+
+
 def remove(text):
     text = re.sub(r'^[ ]*// BEGIN ' + re.escape(MARK) + r' ([^\n]+)\n.*?^[ ]*// END ' + re.escape(MARK) + r' \1\n',
                   '', text, flags=re.S | re.M)
@@ -159,4 +187,5 @@ def transformations(qs):
         qs/'guide/AboutTab.qml': patch_about,
         qs/'guide/GuidePopup.qml': patch_popup,
         qs/'Shell.qml': patch_shell,
+        qs/'reusables/guide/DragChipEditor.qml': patch_drag_chip,
     }
