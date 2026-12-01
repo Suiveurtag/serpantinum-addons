@@ -356,17 +356,43 @@ ShellOverlayWindow {
                 }
             }
 
-            ClickButton {
-                Layout.alignment: I18n.rtl ? Qt.AlignLeft : Qt.AlignRight
-                implicitHeight: popup.s(30)
-                horizontalPadding: popup.s(18)
-                cornerRadius: ThemeBackend.clampedBorderRadius
-                buttonText: I18n.t("whatsnew.exit", "Exit")
-                textFontSize: popup.s(12)
-                accentColor: popup.accent
-                textColor: ThemeBackend.crust
-                enabled: !popup.closing
-                onClicked: popup.close()
+            RowLayout {
+                Layout.fillWidth: true
+                layoutDirection: I18n.layoutDirection
+                spacing: popup.s(10)
+
+                Item { Layout.fillWidth: true }
+
+                ClickButton {
+                    visible: popup.christmas
+                    implicitHeight: popup.s(30)
+                    horizontalPadding: popup.s(18)
+                    cornerRadius: ThemeBackend.clampedBorderRadius
+                    buttonText: I18n.t("whatsnew.banner", "Christmas banner")
+                    buttonIcon: "󰐅"
+                    iconFontSize: popup.s(13)
+                    textFontSize: popup.s(12)
+                    accentColor: ThemeBackend.red
+                    textColor: ThemeBackend.crust
+                    enabled: !popup.closing
+                    // Opens Addons → Banners. Closing arms the one-time highlight (AddonsWhatsNew.dismiss).
+                    onClicked: {
+                        Quickshell.execDetached(["bash", Caching.serpantinumDir + "/scripts/settings.sh", "open", "addons", "addons_banners"]);
+                        popup.close();
+                    }
+                }
+
+                ClickButton {
+                    implicitHeight: popup.s(30)
+                    horizontalPadding: popup.s(18)
+                    cornerRadius: ThemeBackend.clampedBorderRadius
+                    buttonText: I18n.t("whatsnew.exit", "Exit")
+                    textFontSize: popup.s(12)
+                    accentColor: popup.accent
+                    textColor: ThemeBackend.crust
+                    enabled: !popup.closing
+                    onClicked: popup.close()
+                }
             }
         }
     }

@@ -52,7 +52,17 @@ def _insert(text, name, anchor, block, after, label):
 def patch_sidebar(text):
     anchor = '            onClicked: popup.gotoTab("about")\n        }\n'
     block = _block('        ', 'sidebar button', ['AddonsUpdateButton { popup: sidebar.popup }'])
-    return _insert(text, 'sidebar button', anchor, block, True, 'Guide sidebar update button')
+    text = _insert(text, 'sidebar button', anchor, block, True, 'Guide sidebar update button')
+    # The Addons → Banners sub-tab row gets the one-time Christmas update highlight.
+    row_anchor = '                                            hasChildren: subBlock.isGroup\n'
+    row = _block(' ' * 44, 'banners highlight', [
+        'AddonButtonEffect {',
+        '    anchors.fill: parent',
+        '    active: AddonsWhatsNew.bannerHighlight && mainRow.entry.key === "addons_banners"',
+        '    cornerRadius: ThemeBackend.borderRadius',
+        '}',
+    ])
+    return _insert(text, 'banners highlight', row_anchor, row, True, 'Guide sidebar Banners row')
 
 
 def patch_about(text):

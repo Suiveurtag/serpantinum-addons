@@ -92,6 +92,13 @@ Item {
         visible: card.highlight > 0.01
     }
 
+    // One-time highlight after the Christmas update (see AddonsWhatsNew.playBannerHighlight).
+    AddonButtonEffect {
+        anchors.fill: parent
+        active: AddonsWhatsNew.bannerHighlight
+        cornerRadius: card.corner
+    }
+
     // ── Hero ─────────────────────────────────────────────────────────────────
     Item {
         id: hero

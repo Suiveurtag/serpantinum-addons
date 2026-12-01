@@ -141,6 +141,13 @@ Item {
 
     FontLoader { id: titleFace; source: "Shrikhand-Regular.ttf" }
 
+    // One-time highlight after the Christmas update (see AddonsWhatsNew.playBannerHighlight).
+    AddonButtonEffect {
+        anchors.fill: parent
+        active: AddonsWhatsNew.bannerHighlight
+        cornerRadius: card.s(ThemeBackend.clampedBorderRadius)
+    }
+
     Component.onCompleted: { initialized = true; if (ready) unfold = 1; Qt.callLater(updateTheme); }
     onReadyChanged: {
         Qt.callLater(updateTheme);
