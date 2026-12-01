@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.2.1] - 2026-12-02
+
+### Added
+- Christmas: the blizzard lock screen intro (`christmas`) joins the lock intro pool with the banner, and leaves it when the banner is switched off.
+- Christmas: Quick Actions and the System Monitor bar module get the addon's garland. Quick Actions' native top garland is replaced while the banner is on.
+- A welcome card on the first install explains the addons, and its button opens their options.
+
+### Changed
+- Christmas: the update icon of the bar's actions module is a red bauble with a white glyph while the banner is on, for contrast.
+- Animated bar outlines: only the clock and weather outline their whole group. Network, volume and battery outline themselves.
+- Animated bar outlines: the description no longer mentions the AI Tokens item on hover.
+- Banners: each banner is highlighted once, the first time it is unseen (the Banners tab first, then the new cards). An update does not replay the highlight.
+- The "Update" outline moves from the bar icon to the "Update" chip of Bar → Modules → Buttons, played once.
+
 ## [2.2.0] - 2026-12-01
 
 The Christmas update. Needs Serpantinum 2.6.2.
