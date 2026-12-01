@@ -16,10 +16,14 @@ PAYLOADS = {
     'payload/AddonsUpdater.qml': 'singletons/system/AddonsUpdater.qml',
     'payload/AddonsUpdateButton.qml': 'guide/AddonsUpdateButton.qml',
     'payload/AddonsReleaseCard.qml': 'guide/AddonsReleaseCard.qml',
+    'payload/AddonsWhatsNew.qml': 'singletons/system/AddonsWhatsNew.qml',
+    'payload/AddonsWhatsNewPopup.qml': 'whatsnew/AddonsWhatsNewPopup.qml',
 }
 
 QMLDIR = {
-    'qmldir': ['singleton AddonsUpdater 1.0 singletons/system/AddonsUpdater.qml'],
+    'qmldir': ['singleton AddonsUpdater 1.0 singletons/system/AddonsUpdater.qml',
+               'singleton AddonsWhatsNew 1.0 singletons/system/AddonsWhatsNew.qml',
+               'AddonsWhatsNewPopup 1.0 whatsnew/AddonsWhatsNewPopup.qml'],
     'guide/qmldir': ['AddonsUpdateButton 1.0 AddonsUpdateButton.qml', 'AddonsReleaseCard 1.0 AddonsReleaseCard.qml'],
 }
 
@@ -110,6 +114,12 @@ def patch_popup(text):
     return _insert(text, 'check', anchor, block, True, 'Guide popup update check')
 
 
+def patch_shell(text):
+    anchor = '    PopoutManager {}\n'
+    block = _block('    ', 'whats new', ['LazyLoader {', '    active: AddonsWhatsNew.isOpen', '    AddonsWhatsNewPopup {}', '}'])
+    return _insert(text, 'whats new', anchor, block, False, 'Shell popout manager')
+
+
 def _qmldir_patch(path):
     def patch(text):
         if text and not text.endswith('\n'):
@@ -138,4 +148,5 @@ def transformations(qs):
         qs/'guide/GuideSidebar.qml': patch_sidebar,
         qs/'guide/AboutTab.qml': patch_about,
         qs/'guide/GuidePopup.qml': patch_popup,
+        qs/'Shell.qml': patch_shell,
     }

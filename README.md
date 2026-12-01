@@ -158,6 +158,8 @@ Patches always start from stock files, so they do not need to cope with earlier 
 
 See [`CHANGELOG.md`](CHANGELOG.md) and the [GitHub Releases](https://github.com/Suiveurtag/serpantinum-addons/releases). Maintainers: [`docs/releasing.md`](docs/releasing.md).
 
+After each addons update, a "What's new" pop-up lists the changes per addon, once.
+
 ---
 
 ## Feature list
@@ -692,6 +694,7 @@ quickshell -p "$SHELL_QML" ipc call addonDesktopZoom toggle
 quickshell -p "$SHELL_QML" ipc call addonDesktopZoom zoomIn
 quickshell -p "$SHELL_QML" ipc call addonDesktopZoom zoomOut
 quickshell -p "$SHELL_QML" ipc call addonMouseSpotlight toggle
+quickshell -p "$SHELL_QML" ipc call addonsWhatsNew preview # replay the "What's new" pop-up
 quickshell -p "$SHELL_QML" ipc call addonBootIntro play    # also: skip, forget (replay at the next shell start)
 quickshell -p "$SHELL_QML" ipc call addonCalendar toggle   # also: open, newEvent, sync, openEvent <id>
 quickshell -p "$SHELL_QML" ipc call christmas toggle       # also: setEnabled true, setLights warm, setArea windows false, intro, status

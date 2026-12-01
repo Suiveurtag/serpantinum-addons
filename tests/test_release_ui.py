@@ -13,8 +13,8 @@ import release_ui  # noqa: E402
 PRISTINE = Path.home()/'.cache/serpantinum-installer/src/quickshell'
 INSTALLED = Path.home()/'.local/share/serpantinum/src/quickshell'
 QS = Path('/qs')  # transformation keys are only inspected, never read
-FILES = ['qmldir', 'guide/qmldir', 'guide/GuideSidebar.qml', 'guide/AboutTab.qml', 'guide/GuidePopup.qml']
-QML = ['AddonsUpdater', 'AddonsUpdateButton', 'AddonsReleaseCard']
+FILES = ['qmldir', 'guide/qmldir', 'guide/GuideSidebar.qml', 'guide/AboutTab.qml', 'guide/GuidePopup.qml', 'Shell.qml']
+QML = ['AddonsUpdater', 'AddonsUpdateButton', 'AddonsReleaseCard', 'AddonsWhatsNew', 'AddonsWhatsNewPopup']
 
 
 def payload(name):

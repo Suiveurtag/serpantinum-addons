@@ -2162,7 +2162,8 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
 
     run('settings', 'Addons settings tabs', lambda: edit(QS/'guide/GuidePopup.qml', patch_guide), requires=('core',))
     run('settings-labels', 'Addons tab names', lambda: edit(QS/'guide/GuideSidebar.qml', patch_guide_sidebar), requires=('settings',))
-    run('update-ui', 'Update button in Settings', lambda: features.edit_all({p: t for p, t in release_ui.transformations(QS).items() if p.name != 'qmldir'}), requires=('core',))
+    run('update-ui', 'Update button in Settings', lambda: features.edit_all({p: t for p, t in release_ui.transformations(QS).items() if p.name not in ('qmldir', 'Shell.qml')}), requires=('core',))
+    run('whats-new', 'What\'s new pop-up', lambda: edit(QS/'Shell.qml', release_ui.transformations(QS)[QS/'Shell.qml']), requires=('core',))
     run('window-drag', 'Settings window dragging', lambda: edit(QS/'Main.qml', patch_main), requires=('core',))
     for tool, label in SHELL_TOOL_LABELS.items():
         run(tool, label, lambda tool=tool: edit(QS/'Shell.qml', lambda text: patch_shell(text, only=tool)), requires=('core',))
@@ -2477,14 +2478,16 @@ def record_install(result, options, state):
     if release.read_install_state() is None:   # first install, or a reinstall after an uninstall (an update keeps install.json): the "new" outlines show again
         forget_seen_markers()
     without = [c.name for c in COMPANIONS if options['without_' + c.name]] + (['beamer'] if options['without_beamer'] else [])
+    old = release.read_install_state() or {}
+    previous = old.get('version') if old.get('version') != version else old.get('previous_version')
     release.write_install_state({
-        'version': version, 'commit': git_commit(), 'channel': channel, 'source': str(SOURCE),
+        'previous_version': previous, 'version': version, 'commit': git_commit(), 'channel': channel, 'source': str(SOURCE),
         'serpantinum_version': state['version'], 'serpantinum_commit': state['commit'],
         'installed_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
         'without': without, 'manifest': result.manifest, 'written': result.written,
         'disabled': result.disabled, 'skipped': result.skipped,
     })
-    for name in ('VERSION', 'compat.json'):
+    for name in ('VERSION', 'compat.json', 'whatsnew.json'):
         if (SOURCE/name).is_file():
             shutil.copyfile(SOURCE/name, release.state_dir()/name)
 
@@ -3110,7 +3113,7 @@ def _uninstall_locked(report, purge, check):
             remove_path(state_dir)
             report['removed'].append(f'{state_dir} (addons state)')
     else:
-        for name in ('install.json', 'compat.json', 'VERSION'):
+        for name in ('install.json', 'compat.json', 'VERSION', 'whatsnew.json', 'whatsnew.seen'):
             if (state_dir/name).is_file():
                 (state_dir/name).unlink()
                 report['removed'].append(str(state_dir/name))

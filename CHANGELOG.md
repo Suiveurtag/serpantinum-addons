@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- A "What's new" pop-up after each addons update, in the style of Serpantinum's, with the notes grouped by addon. Its size follows the release: overhaul, major, minor, or the compact `X.Y.Z-N` compatibility fix. Preview with IPC `addonsWhatsNew preview`.
+
 ### Changed
 - Shell updates no longer break the shell: patches always start from stock files, an addon that no longer fits is skipped instead of stopping the whole install, and the patched shell is compiled in a temporary copy before it replaces anything. If nothing fits, the shell is left stock.
 

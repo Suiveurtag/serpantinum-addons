@@ -65,14 +65,16 @@ def addons_version(s) -> str:
     return (m.group(1) + ("-" + m.group(2) if m.group(2) else "")) if m else ""
 
 
+def addons_key(value) -> tuple:
+    version = addons_version(value)
+    if not version:
+        return (*parse_version(value), 0)
+    base, _, suffix = version.partition("-")
+    return (*parse_version(base), int(suffix or 0))
+
+
 def compare_addons(a, b) -> int:
-    def key(value):
-        version = addons_version(value)
-        if not version:
-            return (*parse_version(value), 0)
-        base, _, suffix = version.partition("-")
-        return (*parse_version(base), int(suffix or 0))
-    pa, pb = key(a), key(b)
+    pa, pb = addons_key(a), addons_key(b)
     n = max(len(pa), len(pb))
     pa += (0,) * (n - len(pa))
     pb += (0,) * (n - len(pb))
@@ -320,6 +322,97 @@ def check(force=False, fetch=None) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- what's new
+# Release kinds, smallest first, with the most notes the pop-up can hold for each.
+KINDS = ("fix", "minor", "major", "overhaul")
+NOTE_LIMITS = {"fix": 3, "minor": 5, "major": 8, "overhaul": 8}
+THEMES = ("christmas",)
+
+
+def release_kind(version) -> str:
+    """X.0.0 overhaul, X.Y.0 major, X.Y.Z minor, X.Y.Z-N automatic fix after a Serpantinum update."""
+    _, minor, patch, revision = addons_key(version)
+    if revision:
+        return "fix"
+    if patch:
+        return "minor"
+    return "major" if minor else "overhaul"
+
+
+def load_whatsnew(path=None) -> list:
+    """Release entries of whatsnew.json that are usable; a damaged file or entry is ignored."""
+    try:
+        data = json.loads(Path(path or state_dir() / "whatsnew.json").read_text(encoding="utf-8"))
+        entries = data["releases"]
+        return [e for e in entries if not whatsnew_problems(e)]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def whatsnew_problems(entry) -> list:
+    if not isinstance(entry, dict) or not addons_version(entry.get("version")):
+        return ["an entry needs a version"]
+    problems = []
+    kind = release_kind(entry["version"])
+    notes = entry.get("notes")
+    if not isinstance(notes, list) or not notes:
+        problems.append("notes must be a non-empty list")
+    elif not all(isinstance(n, dict) and all(isinstance(n.get(k), str) and n[k].strip() for k in ("addon", "text"))
+                 for n in notes):
+        problems.append('every note needs an "addon" and a "text"')
+    elif len(notes) > NOTE_LIMITS[kind]:
+        problems.append(f"a {kind} release holds at most {NOTE_LIMITS[kind]} notes, found {len(notes)}")
+    if entry.get("theme") not in (None,) + THEMES:
+        problems.append(f"unknown theme, expected one of {', '.join(THEMES)}")
+    return problems
+
+
+def _seen_path() -> Path:
+    return state_dir() / "whatsnew.seen"
+
+
+def whats_new(force=False) -> dict:
+    """What the pop-up shows: every release since the one last seen, up to the installed one."""
+    entries = sorted(load_whatsnew(), key=lambda e: addons_key(e["version"]), reverse=True)
+    inst = read_install_state() or {}
+    current = inst.get("version")
+    try:
+        seen = _seen_path().read_text().strip() or None
+    except OSError:
+        seen = None
+    since = seen or inst.get("previous_version")
+    if force and entries:
+        # Preview: the newest entry, released or not.
+        pending, current = entries[:1], entries[0]["version"]
+        since = since if since and compare_addons(since, current) < 0 else None
+    elif not current or seen == current:
+        pending = []
+    else:
+        if since and compare_addons(since, current) >= 0:
+            since = None
+        pending = [e for e in entries if compare_addons(e["version"], current) <= 0
+                   and (compare_addons(e["version"], since) > 0 if since else compare_addons(e["version"], current) == 0)]
+    if not pending:
+        return {"show": False}
+    # The biggest release among the pending ones sets the size and title, so a later fix never hides an update.
+    head = max(pending, key=lambda e: (KINDS.index(release_kind(e["version"])), addons_key(e["version"])))
+    kind = release_kind(head["version"])
+    groups = {}
+    for entry in [head] + [e for e in pending if e is not head]:
+        for note in entry["notes"]:
+            texts = groups.setdefault(note["addon"], [])
+            if note["text"] not in texts and sum(map(len, groups.values())) < NOTE_LIMITS[kind]:
+                texts.append(note["text"])
+    return {"show": True, "current": current, "previous": since or "", "kind": kind,
+            "title": head.get("title") or "", "theme": head.get("theme") or "",
+            "groups": [{"addon": a, "notes": t} for a, t in groups.items() if t]}
+
+
+def mark_seen(version) -> None:
+    if addons_version(version):
+        _atomic_write(_seen_path(), addons_version(version) + "\n")
+
+
 # ---------------------------------------------------------------- CLI
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -327,6 +420,10 @@ def main(argv=None) -> int:
         cmd = argv[0] if argv else "check"
         if cmd == "version":
             print(_local_version(read_install_state()) or "")
+        elif cmd == "whats-new":
+            print(json.dumps(whats_new(force="--force" in argv)))
+        elif cmd == "seen":
+            mark_seen(argv[1])
         elif cmd == "source":
             # Checkout the addons were installed from (dev clone or managed source).
             print((read_install_state() or {}).get("source") or "")
