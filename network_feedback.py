@@ -1,6 +1,6 @@
 """Connection feedback on the network panel (wifi, ethernet and bluetooth).
 
-A card being connected shows bouncing dots and "Connecting…"; a failed one shows an error icon and the reason
+A card being connected shows a shimmer sweep and a pulsing accent outline; a failed one shakes, turns red and shows the reason
 (wrong password, timeout, device out of range...). Before this the card was only disabled, then flashed red.
 Fail-closed (an anchor must occur exactly once), idempotent (marker present -> unchanged), own MARK.
 """
@@ -67,10 +67,41 @@ def patch_popup(text):
 
 
 INDICATORS = '''                // BEGIN %s
-                LoadingDots {
-                    z: 5; visible: isMyBusy
-                    anchors.right: parent.right; anchors.rightMargin: window.s(12); anchors.verticalCenter: parent.verticalCenter
-                    dotCol: dynamicTextColor
+                Item {
+                    id: feedbackShimmer
+                    anchors.fill: parent; anchors.margins: window.s(1)
+                    z: 4; clip: true; visible: isMyBusy; opacity: 0.9
+                    Rectangle {
+                        id: shimmerBar
+                        width: parent.width * 0.45; height: parent.height
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.0; color: "transparent" }
+                            GradientStop { position: 0.5; color: Qt.alpha(window.activeColor, 0.35) }
+                            GradientStop { position: 1.0; color: "transparent" }
+                        }
+                        SequentialAnimation on x {
+                            loops: Animation.Infinite
+                            running: window.visible && isMyBusy
+                            NumberAnimation { from: -shimmerBar.width; to: feedbackShimmer.width; duration: 1100; easing.type: Easing.InOutSine }
+                            PauseAnimation { duration: 150 }
+                        }
+                    }
+                }
+                Rectangle {
+                    z: 4; anchors.fill: parent
+                    radius: ThemeBackend.borderRadius; color: "transparent"
+                    border.width: window.s(1.5)
+                    border.color: isFailed ? ThemeBackend.red : window.activeColor
+                    opacity: isFailed ? 1.0 : (isMyBusy ? pulse : 0.0)
+                    property real pulse: 0.35
+                    SequentialAnimation on pulse {
+                        loops: Animation.Infinite
+                        running: window.visible && isMyBusy
+                        NumberAnimation { from: 0.25; to: 0.9; duration: 600; easing.type: Easing.InOutSine }
+                        NumberAnimation { from: 0.9; to: 0.25; duration: 600; easing.type: Easing.InOutSine }
+                    }
+                    Behavior on opacity { enabled: window.visible; NumberAnimation { duration: 200 } }
                 }
                 Text {
                     z: 5; visible: isFailed && !isMyBusy
@@ -78,6 +109,20 @@ INDICATORS = '''                // BEGIN %s
                     text: "\\uf06a"
                     font.family: ThemeBackend.iconFont; font.pixelSize: window.s(16)
                     color: ThemeBackend.red
+                }
+                transform: Translate { id: shakeShift }
+                onVisibleChanged: if (!visible) shakeShift.x = 0
+                Connections {
+                    target: floatCardDelegateContainer
+                    function onIsFailedChanged() { if (floatCardDelegateContainer.isFailed) shake.restart(); }
+                }
+                SequentialAnimation {
+                    id: shake
+                    NumberAnimation { target: shakeShift; property: "x"; to: -window.s(5); duration: 50 }
+                    NumberAnimation { target: shakeShift; property: "x"; to: window.s(5); duration: 80 }
+                    NumberAnimation { target: shakeShift; property: "x"; to: -window.s(3); duration: 70 }
+                    NumberAnimation { target: shakeShift; property: "x"; to: window.s(2); duration: 60 }
+                    NumberAnimation { target: shakeShift; property: "x"; to: 0; duration: 50 }
                 }
                 // END %s
 ''' % (MARK, MARK)
@@ -89,9 +134,9 @@ def patch_cards(text):
     text = _swap(text, '            property string myButtonText: {\n', '            property string baseButtonText: {\n', 'Card label')
     text = _swap(text, '            property string myButtonIcon: typeof icon !== "undefined" ? icon : ""\n',
                  f'''            // BEGIN {MARK}
-            readonly property string feedbackText: isMyBusy ? "Connecting…" : (isFailed ? (window.failedMessage || "Connection failed") : "")
+            readonly property string feedbackText: isFailed && !isMyBusy ? (window.failedMessage || "Connection failed") : ""
             readonly property bool hasFeedback: isMyBusy || isFailed
-            property string myButtonText: feedbackText !== "" && baseButtonText !== "" ? baseButtonText + " · " + feedbackText : baseButtonText
+            property string myButtonText: feedbackText !== "" ? feedbackText : baseButtonText
             // END {MARK}
             property string myButtonIcon: typeof icon !== "undefined" ? icon : ""\n''', 'Card icon')
     text = _swap(text, 'width: floatCardDelegateContainer.width - window.s(20) - (overlayIcon.visible ? overlayIcon.implicitWidth + window.s(6) : 0)',
