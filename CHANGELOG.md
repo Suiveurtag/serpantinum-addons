@@ -4,54 +4,38 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.2.0] - 2026-12-01
+
+The Christmas update. Needs Serpantinum 2.6.2.
 
 ### Added
+- Christmas: a seasonal banner at the top of Addons → Banners groups every Christmas effect. A glass bauble is the switch; it lights a string of C9 bulbs across the banner, opens the last door of an Advent calendar on Viggo Johansen's *Glade jul* (1891, public domain) and drops a garland over every screen.
+- Christmas: the banner also switches the shell's own decorations (moved there from Settings → Theme), Christmas theme (now also a card in the theme grid), bar module style and notification style. Switching it off restores the previous ones, what is turned off by hand stays off, and the shell's Christmas preset switches the banner on.
+- Christmas: the addon's lights replace the shell's small garlands (notifications keep theirs). A lit pine arch, a toy train on the day stream, ice below freezing and Santa's sleigh dress the clock panel and calendar; the system panel gets a fireplace, the launcher baubles and the network panel strings of lights. Panels open and close like presents, with frost on settings rows, gold stars on buttons, crackers on hold-to-confirm buttons and lights around the focused window. Four light styles, a Twinkle switch, a switch per area and an effect opacity slider. IPC `christmas`; `--without-christmas` removes it.
+- Snow Hush: weather over the desktop from Addons → Banners, with snow, autumn leaves, rain and cherry blossom, plus Halloween and Festive variants of the snow. Intensity, opacity and accumulation on widgets, the bar, shell surfaces and the ground; snow follows the shape of round widgets. The first activation builds the engine, showing each step and its progress.
+- Calendar: Google Calendar (read/write) and iCal subscriptions. The clock panel (Super+S) gains a day stream underneath (the schedule strip of the original Imperative Dots, fed by the calendar), event dots in its mini calendar and a next-event countdown under the clock; it morphs into a full agenda (Super+G) with month, week, day and list views, search, drag to move or resize, an event editor (repeat, reminders, Meet link, colour), RSVP, offline edits and reminder notifications. Synced by the `serpantinum-gcal` user service; `--without-calendar` removes it. Super+I also opens the agenda directly. Accounts and preferences live in Settings → Calendar, which also has an *Enable calendar* switch.
+- Calendar: advanced repeat options in the event editor. *Custom…* sets an interval and unit, weekdays, days of the month, a weekday of the month ("every 3rd Tuesday", "last Friday"), the last weekday or last day of the month, the months of a yearly series, and an end date or occurrence count; "Weekends" joins the presets. The backend now expands `BYSETPOS`, `WKST`, yearly `BYDAY`/`BYMONTHDAY` and `BYDAY` filters on daily rules, so such series from iCal feeds display correctly too.
+- Calendar: a setting for when the next-event badge shows under the clock (never, ahead of the event or only while it is ongoing).
+- Clawd can be thrown: let go while moving the mouse and he keeps the hand's momentum, leaning into the flight (tumbling on a hard throw), bouncing off screen edges with no screen beyond, then skidding to a stop with a stumble. A very fast throw leaves a smoke trail; landing head first while tumbling bonks his head, bounces him upright and leaves him dizzy; a hard throw off a screen side or top triggers a fighting-game blast KO (a hit freeze, then a cel-shaded pixel blast tinted by his effort colour, with bolts, spikes, shock rings, sparks and lingering smoke while the screen shakes and punches in) and he comes back on the floor of his screen. IPC `play throw` tosses him.
+- Clawd can be caught in mid-air: a press while he flies (thrown, dropped or hopping) grabs him on the spot, with a larger hit area while he is airborne. He snaps upright with wide eyes and his arms flung up, his legs swing on with the speed he had before settling into the hand (`drag_catch`), with a puff of dust and a stretch as strong as that speed; let go to drop him or throw him again.
+- Capture settings (`Super+Shift+S`, then right-click the capture button): image format, video quality and frame rate.
+- Quick Actions: choose the active screen edges for each screen.
 - A "What's new" pop-up after each addons update, in the style of Serpantinum's, with the notes grouped by addon. Its size follows the release: overhaul, major, minor, or the compact `X.Y.Z-N` compatibility fix. Preview with IPC `addonsWhatsNew preview`.
-
-### Changed
-- Shell updates no longer break the shell: patches always start from stock files, an addon that no longer fits is skipped instead of stopping the whole install, and the patched shell is compiled in a temporary copy before it replaces anything. If nothing fits, the shell is left stock.
-
-### Added
 - The addons are re-applied automatically after a Serpantinum update and at login (`serpantinum-addons-repair` systemd units, `install.py --repair`), with a notification naming anything skipped.
 - `addons.py` and `doctor` list the skipped addons.
 
+### Changed
+- Shell updates no longer break the shell: patches always start from stock files, an addon that no longer fits is skipped instead of stopping the whole install, and the patched shell is compiled in a temporary copy before it replaces anything. If nothing fits, the shell is left stock.
+- Smoother, lighter animations: several shell animations now follow the display's frame rate, hidden ones stop running, and panels load without blocking the shell.
+- Colour picker: the circular picker and its transitions are redesigned, the screenshot tool's colour picker opens it too, and a click outside the disc picks another colour.
+- Clawd: while he is off, the banner folds down to its terminal header, one text row at a time behind a front of ASCII static, and unfolds the same way when he wakes. The on/off control is now a large ╔═╗ button at the right of the header (centred underneath on a narrow card).
+
 ### Fixed
 - Bar, with Serpantinum 2.6: the actions module (launcher, settings and update buttons) loads again; the update icon can be hidden from the menu editor.
-- Settings and Christmas, with Serpantinum 2.6.2: the addon tabs and the Christmas preset hook follow the new layout.
-- Calendar, with Serpantinum 2.6: the mini calendar of the clock panel has its event dots, day selection and hover effect again, and Esc steps back through the agenda before closing the panel.
-
-### Changed
-- Christmas, with Serpantinum 2.6: the banner groups every Christmas effect. It switches the shell’s decorations (moved there from Settings → Theme), Christmas theme (now also a card in the theme grid), bar module styles and notification styles, and carries the shell’s garlands and scenery on its head. The network panel keeps the strings of lights, in place of the beams, around the shell’s own hub decorations. The AI tokens widget wears the shell’s card decorations.
-
-### Removed
-- Christmas: the addon’s bar garlands, desktop widget decorations and wrapped notifications, now covered by the shell.
-
-### Added
-- Christmas: the theme, module styles and notification styles are restored as they were when the banner is switched off; what is turned off by hand stays off; the shell’s Christmas preset switches the banner on.
-- Christmas: the shell’s small garlands now use the addon’s lights (except on notifications); the clock panel no longer has lights along its top.
-- Christmas: a new seasonal banner at the top of Addons → Banners. A glass bauble is the switch; it lights a string of C9 bulbs across the banner and opens the last door of an Advent calendar on Viggo Johansen's *Glade jul* (1891, public domain), and a garland drops over every screen. Across the shell: fairy lights in every bar section, lights, holly and bows on desktop widgets, a lit pine arch with a star, bauble sun and countdown on the clock panel, baubles hung under the launcher as you type, garlands and a wreathed hub in the network panel, a fireplace in the system panel, a cracker pulled while holding buttons, lights on the calendar, Santa's sleigh over the full agenda, a toy train on the day stream carrying a present per remaining event, ice plates and icicles on the clock panel below freezing, panels that open like presents (satin ribbons, a bow that pops in gold stars, holly on a corner), frost on hovered settings rows, a candlelight glint and gold stars on buttons (a bell swing on icon buttons, a cracker on hold-to-confirm buttons), lights that run around a window as it takes the focus, and a satin sash on notifications. Four light styles (Classic, Warm white, Candy cane, Nordic), a Twinkle switch and a switch per area. No falling snow. IPC `christmas`; `--without-christmas` removes it.
-
-### Changed
-- Snow Hush: Accumulate has separate Widgets, Bar and Shell surfaces switches (the two new ones start with the value Shell surfaces had). The engine rebuilds once.
-- Snow Hush: snow follows the shape of round widgets (circle gauges, dials, discs, the round weather pill) and falls through widgets without a background, such as simple lyrics.
-- Clawd: while he is off, the banner folds down to its terminal header, one text row at a time behind a front of ASCII static, and unfolds the same way when he wakes. The on/off control is now a large ╔═╗ button at the right of the header (centred underneath on a narrow card).
-- Snow Hush: the banner is redesigned. It sits on the shell's own surfaces, font and corner radius, with a title set in Shrikhand and the artwork as a perforated stamp with a turning postmark. A snow globe is the on/off switch (it shakes when pressed, snows inside and across the card while on), and the engine's controls unfold in panels: square weather buttons, staircase gauges for intensity and opacity (opacity now reads low to high), accumulation buttons and the shell's toggles.
-- Snow Hush: the banner takes the accent of the active effect (snow, autumn, rain, cherry blossom, Christmas, Halloween), with matching falling particles, stamp tint and globe emblem. Mixed sits apart as a switch over all kinds.
-- Snow Hush: Halloween and the New Year switch, now labelled Festive, fold into the Snow tile as two small seals while Snow is not picked, and roll out of it when it is. Pressing Snow again leaves plain snow.
-- Snow Hush: weather tiles no longer vanish, leaving only Snow, after the banner has been hidden or the engine republished its menu.
-- Snow Hush: building the engine shows its steps (tools, source, patch, crates, compile `n / total`, link, install) with a progress bar, elapsed time and a CPU notice; the compile runs at low priority, and a failed build offers its log. Older cached engine builds are removed after a successful one.
-
-### Removed
-- Snow Hush: the snowball fight (snowmen in the wallpaper, the "Click a snowman…" hint and online invite rooms).
-
-### Added
-- Colour picker: with the Liquid Glass appearance, the expanded disc and its HEX and Back buttons are glass again, refracting the frozen capture.
-- Calendar: Google Calendar (read/write) and iCal subscriptions. The clock panel (Super+S) gains a day stream underneath (the schedule strip of the original Imperative Dots, fed by the calendar), event dots in its mini calendar and a next-event countdown under the clock; it morphs into a full agenda (Super+G) with month, week, day and list views, search, drag to move or resize, an event editor (repeat, reminders, Meet link, colour), RSVP, offline edits and reminder notifications. Synced by the `serpantinum-gcal` user service; `--without-calendar` removes it. Super+I also opens the agenda directly. Accounts and preferences live in Settings → Calendar, which also has an *Enable calendar* switch.
-- Calendar: advanced repeat options in the event editor. *Custom…* sets an interval and unit, weekdays, days of the month, a weekday of the month ("every 3rd Tuesday", "last Friday"), the last weekday or last day of the month, the months of a yearly series, and an end date or occurrence count; "Weekends" joins the presets. The backend now expands `BYSETPOS`, `WKST`, yearly `BYDAY`/`BYMONTHDAY` and `BYDAY` filters on daily rules, so such series from iCal feeds display correctly too.
-
-- Clawd can be thrown: let go while moving the mouse and he keeps the hand's momentum, leaning into the flight (tumbling on a hard throw), bouncing off screen edges with no screen beyond, then skidding to a stop with a stumble. A very fast throw leaves a smoke trail; landing head first while tumbling bonks his head, bounces him upright and leaves him dizzy; a hard throw off a screen side or top triggers a fighting-game blast KO (a hit freeze, then a cel-shaded pixel blast tinted by his effort colour, with bolts, spikes, shock rings, sparks and lingering smoke while the screen shakes and punches in) and he comes back on the floor of his screen. IPC `play throw` tosses him.
-- Clawd can be caught in mid-air: a press while he flies (thrown, dropped or hopping) grabs him on the spot, with a larger hit area while he is airborne. He snaps upright with wide eyes and his arms flung up, his legs swing on with the speed he had before settling into the hand (`drag_catch`), with a puff of dust and a stretch as strong as that speed; let go to drop him or throw him again.
+- Settings, with Serpantinum 2.6.2: the addon tabs follow the new layout.
+- Clawd can be dragged across an empty desktop.
+- Desktop zoom, outside Niri: the overlay receives the pointer and the mouse wheel changes the zoom level.
+- Keybinds: duplicate shortcuts left unchanged no longer block saving.
 
 ## [2.1.4] - 2026-11-17
 
