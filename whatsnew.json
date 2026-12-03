@@ -1,6 +1,24 @@
 {
   "releases": [
     {
+      "version": "2.2.2",
+      "title": "Serpantinum 2.7",
+      "notes": [
+        {
+          "addon": "All addons",
+          "text": "Works with Serpantinum 2.7"
+        },
+        {
+          "addon": "All addons",
+          "text": "Updates download only when you press the update button (Settings → General)"
+        },
+        {
+          "addon": "Network",
+          "text": "Wi-Fi and Bluetooth cards show when they are connecting, and why a connection failed"
+        }
+      ]
+    },
+    {
       "version": "2.2.1",
       "title": "Christmas polish",
       "theme": "christmas",

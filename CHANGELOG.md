@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Needs Serpantinum 2.7.0.
+
+### Added
+- Network panel: a Wi-Fi or Bluetooth card breathes with the accent colour while it connects, and shakes with an error icon and the reason (wrong password, authentication timeout, out of range, no answer) when it fails.
+
+### Changed
+- Serpantinum 2.7's Automatic updates (Settings → General) start off: an update is only downloaded when you press the update button. Turning the setting on is kept.
+
+### Fixed
+- The installer no longer fails with "Permission denied" on Serpantinum 2.7, which installs its files read-only.
+- The installer finds Serpantinum 2.7's versioned install (`versions/<id>`, linked as `current`).
+
 ## [2.2.1] - 2026-12-02
 
 ### Added

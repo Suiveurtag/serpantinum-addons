@@ -69,7 +69,11 @@ def configure_paths():
     HOME = Path.home()
     DATA = Path(os.environ.get('XDG_DATA_HOME') or HOME/'.local/share')
     CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or HOME/'.config')
-    QS = Path(os.environ.get('SERPANTINUM_HOME') or DATA/'serpantinum')/'src/quickshell'
+    home = Path(os.environ.get('SERPANTINUM_HOME') or DATA/'serpantinum')
+    # Serpantinum 2.7+ keeps each release under versions/<id> and points `current` at it.
+    if not os.environ.get('SERPANTINUM_HOME') and (home/'current'/'src/quickshell').is_dir():
+        home = home/'current'
+    QS = home/'src/quickshell'
     DEPLOY = DATA/'serpantinum-addons-v2'
     LIVE_QS = None
 
@@ -1462,6 +1466,35 @@ def patch_general_quick_edges(text):
     return text[:index] + block + text[index:]
 
 
+# Serpantinum 2.7 downloads updates in the background unless General → Automatic updates is off, and that setting
+# starts on. Flip the default so nothing is downloaded until the update button is pressed; an explicit choice in
+# settings.json still wins.
+MANUAL_UPDATE_DEFAULTS = {
+    'guide/general/GeneralTab.qml': (
+        ('"autoUpdate": true', '"autoUpdate": false'),
+        ('generalSettings.autoUpdate !== undefined ? generalSettings.autoUpdate : true)',
+         'generalSettings.autoUpdate !== undefined ? generalSettings.autoUpdate : false)')),
+    'singletons/system/Config.qml': (
+        ('_resolveSetting("general.autoUpdate", true)', '_resolveSetting("general.autoUpdate", false)'),),
+    '../scripts/update/paths.py': (
+        ('            return bool(general["autoUpdate"])\n    except (OSError, ValueError, TypeError):\n        pass\n    return True',
+         '            return bool(general["autoUpdate"])\n    except (OSError, ValueError, TypeError):\n        pass\n    return False'),),
+}
+
+
+def manual_update_default(name):
+    def patch(text):
+        for old, new in MANUAL_UPDATE_DEFAULTS[name]:
+            if new in text:
+                continue
+            if text.count(old) != 1:
+                raise InstallError('Automatic updates default changed')
+            text = text.replace(old, new)
+        return text
+    patch.__name__ = 'patch_manual_updates'
+    return patch
+
+
 def patch_floating(text):
     marker = '                                // BEGIN serpantinum-addons-v2 picker action\n'
     if marker in text:
@@ -2212,6 +2245,9 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
         edit(QS/'quickactions/Floating.qml', guard, patch_quickaction_edges),
         edit(QS/'guide/general/GeneralBehaviorSection.qml', patch_general_quick_edges)), requires=('core',))
     run('idle-awake', 'Claude mode option', lambda: edit(QS/'guide/IdleTab.qml', patch_idle_tab), requires=('core',))
+    if (QS.parent/'scripts/update/paths.py').is_file():
+        run('manual-updates', 'Updates only on demand', lambda: [
+            edit(Path(os.path.normpath(QS/name)), manual_update_default(name)) for name in MANUAL_UPDATE_DEFAULTS])
 
     def themes():
         state, view = QS/'guide/theme/ThemeTabState.qml', QS/'guide/theme/ThemeTab.qml'

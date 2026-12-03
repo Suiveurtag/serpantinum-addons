@@ -112,7 +112,11 @@ def clean(stage, record, store, upstream):
         if original is None:
             path.unlink()
         else:
+            # Serpantinum 2.7+ installs its files read-only and hard-linked to its object store: replace, never write in place.
+            mode = path.stat().st_mode
+            path.unlink()
             path.write_bytes(original)
+            path.chmod(mode)
         changed.add(relative)
     return changed
 
