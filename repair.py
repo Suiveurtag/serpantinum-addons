@@ -43,9 +43,16 @@ def wait_for_session(timeout=60):
 
 def shell_pid(qs):
     """The Quickshell process running the installed shell, or None (IPC clients carry more arguments)."""
-    pattern = '(^|/)quickshell -p ' + f'{qs}/Shell.qml'.replace('.', r'\.') + '$'
-    result = subprocess.run(['pgrep', '-f', pattern], capture_output=True, text=True, timeout=10)
-    return int(result.stdout.split()[0]) if result.returncode == 0 else None
+    target = (Path(qs) / 'Shell.qml').resolve()
+    result = subprocess.run(['pgrep', '-x', 'quickshell'], capture_output=True, text=True, timeout=10)
+    for pid in result.stdout.split():
+        try:
+            args = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
+            if len(args) == 4 and args[1] == b'-p' and Path(os.fsdecode(args[2])).resolve() == target:
+                return int(pid)
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 def restart_shell(qs, pid):

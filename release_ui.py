@@ -66,6 +66,53 @@ def patch_sidebar(text):
 
 
 def patch_about(text):
+    description = '                            visible: Updater.state === "available"\n                                || Updater.state === "needs_system"'
+    replacement = '                            visible: Updater.state === "needs_system" // ' + MARK + ' shell update description'
+    if replacement not in text:
+        if text.count(description) != 1:
+            raise ValueError('About update description anchor changed')
+        text = text.replace(description, replacement, 1)
+    update_anchor = '                        FillButton {\n                            visible: Updater.state === "ready"\n'
+    update_button = _block('                        ', 'shell update button', [
+        'FillButton {',
+        '    visible: Updater.state === "available"',
+        '    Layout.fillWidth: true',
+        '    Layout.preferredHeight: rootObj.s(38)',
+        '    buttonText: I18n.t("updater.about.update") || "Update"',
+        '    buttonIcon: "󰚰"',
+        '    accentColor: ThemeBackend.green',
+        '    baseColor: ThemeBackend.surface0',
+        '    hoverColor: Qt.alpha(ThemeBackend.green, 0.15)',
+        '    textColor: ThemeBackend.green',
+        '    filledTextColor: ThemeBackend.crust',
+        '    cornerRadius: ThemeBackend.borderRadius',
+        '    textFontSize: rootObj.s(12)',
+        '    iconFontSize: rootObj.s(16)',
+        '    fillDuration: 1200',
+        '    onTriggered: {',
+        '        if (shellUpdateTerminal.running) return;',
+        '        Updater.terminalMissing = false;',
+        '        shellUpdateTerminal.running = true;',
+        '    }',
+        '}',
+        'Process {',
+        '    id: shellUpdateTerminal',
+        '    command: ["bash", Updater.terminalScript, Updater.launcherTerminalCommand(),',
+        '        I18n.t("updater.terminal.close_prompt") || "Press Enter to close this window.",',
+        '        "python3", Quickshell.env("HOME") + "/.local/share/serpantinum-addons-v2/scripts/shell-update/tui.py"]',
+        '    onExited: function(code) { if (code !== 0) Updater.terminalMissing = true; }',
+        '}',
+        'Text {',
+        '    visible: Updater.state === "available" && Updater.terminalMissing',
+        '    Layout.fillWidth: true',
+        '    wrapMode: Text.WordWrap',
+        '    text: I18n.t("updater.terminal.not_found") || "No terminal app was found. Open a terminal and run serpantinum update."',
+        '    font.family: ThemeBackend.fontFamily',
+        '    font.pixelSize: rootObj.s(12)',
+        '    color: ThemeBackend.red',
+        '}',
+    ])
+    text = _insert(text, 'shell update button', update_anchor, update_button, False, 'About shell update button')
     card_anchor = '            RowLayout {\n                Layout.fillWidth: true\n                spacing: rootObj.s(16)\n'
     card = _block('            ', 'about card', ['AddonsReleaseCard { rootObj: aboutTabRoot.rootObj; Layout.fillWidth: true }', ''])
     text = _insert(text, 'about card', card_anchor, card, False, 'About info rows')
@@ -171,6 +218,8 @@ def patch_drag_chip(text):
 
 
 def remove(text):
+    text = text.replace('                            visible: Updater.state === "needs_system" // ' + MARK + ' shell update description',
+                        '                            visible: Updater.state === "available"\n                                || Updater.state === "needs_system"')
     text = re.sub(r'^[ ]*// BEGIN ' + re.escape(MARK) + r' ([^\n]+)\n.*?^[ ]*// END ' + re.escape(MARK) + r' \1\n',
                   '', text, flags=re.S | re.M)
     for lines in QMLDIR.values():

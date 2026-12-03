@@ -11,9 +11,9 @@ sys.path.insert(0, str(ROOT))
 import release_ui  # noqa: E402
 
 PRISTINE = Path.home()/'.cache/serpantinum-installer/src/quickshell'
-INSTALLED = Path.home()/'.local/share/serpantinum/src/quickshell'
+INSTALLED = Path.home()/'.local/share/serpantinum/current/src/quickshell'
 QS = Path('/qs')  # transformation keys are only inspected, never read
-FILES = ['qmldir', 'guide/qmldir', 'guide/GuideSidebar.qml', 'guide/AboutTab.qml', 'guide/GuidePopup.qml', 'Shell.qml']
+FILES = ['qmldir', 'guide/qmldir', 'guide/GuideSidebar.qml', 'guide/AboutTab.qml', 'guide/GuidePopup.qml', 'Shell.qml', 'reusables/guide/DragChipEditor.qml']
 QML = ['AddonsUpdater', 'AddonsUpdateButton', 'AddonsReleaseCard', 'AddonsWhatsNew', 'AddonsWhatsNewPopup']
 
 
@@ -22,6 +22,16 @@ def payload(name):
 
 
 class ReleaseUiTests(unittest.TestCase):
+    def test_shell_update_button(self):
+        text = (PRISTINE/'guide/AboutTab.qml').read_text()
+        patched = release_ui.patch_about(text)
+        button = patched.split('// BEGIN ' + release_ui.MARK + ' shell update button', 1)[1].split('// END ', 1)[0]
+        self.assertIn('visible: Updater.state === "available"', button)
+        self.assertIn('shellUpdateTerminal.running = true', button)
+        self.assertIn('/scripts/shell-update/tui.py', button)
+        self.assertIn('Updater.terminalMissing', button)
+        self.assertEqual(release_ui.remove(patched), text)
+
     def test_api(self):
         self.assertTrue(release_ui.MARK)
         self.assertNotEqual(release_ui.MARK, 'serpantinum-addons-v2')

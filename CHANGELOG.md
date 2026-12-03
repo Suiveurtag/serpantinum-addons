@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.2.3] - 2026-12-03
+
+Needs Serpantinum 2.7.1.
+
+### Added
+- Settings → About restores the shell update button when an update is available, with a terminal progress view based on the Serpantinum installer and powered by the incremental updater.
+
+### Fixed
+- After a shell update, the addons repair service finds the running versioned shell and restarts it after reapplying patches, so panels can load the newly registered components.
+- The update terminal reports a missing terminal application and keeps authentication and restart prompts interactive.
+
 ## [2.2.2] - 2026-12-03
 
 Needs Serpantinum 2.7.0.
