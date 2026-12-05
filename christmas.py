@@ -202,15 +202,16 @@ def remove_blocks(text):
     return re.sub(r'^[ \t]*// BEGIN ' + MARK + r' ([^\n]+)\n.*?^[ \t]*// END ' + MARK + r' \1\n', '', text, flags=re.S | re.M)
 
 
-def insert(text, anchor, name, block):
-    """Insert `block` (written at indent 0) right after the single line `anchor`, at the anchor's indentation."""
+def insert(text, anchor, name, block, *, before=False):
+    """Insert `block` (written at indent 0) before or after the single line `anchor`, at the anchor's indentation."""
     text = re.sub(r'^[ \t]*// BEGIN ' + MARK + ' ' + re.escape(name) + r'\n.*?^[ \t]*// END ' + MARK + ' ' + re.escape(name) + r'\n',
                   '', text, flags=re.S | re.M)
     if text.count(anchor) != 1:
         raise ValueError(f'Christmas anchor changed: {name} ({anchor.strip()})')
     indent = anchor[:len(anchor) - len(anchor.lstrip(' '))]
     body = ''.join(indent + line if line.strip() else line for line in block.strip('\n').splitlines(keepends=True))
-    return text.replace(anchor, f'{anchor}{indent}// BEGIN {MARK} {name}\n{body}\n{indent}// END {MARK} {name}\n', 1)
+    marked = f'{indent}// BEGIN {MARK} {name}\n{body}\n{indent}// END {MARK} {name}\n'
+    return text.replace(anchor, marked + anchor if before else anchor + marked, 1)
 
 
 def patch_qmldir(text):
@@ -589,6 +590,17 @@ if (Christmas.preset && !themeTabRoot.systemPresets.some(p => p.name === "Christ
 
 def patch_presets_tab(text):
     # Applying the shell's built-in Christmas preset switches the banner on with it.
+    # Newer upstream builds queue preset writes. Queue the banner last so the
+    # settings stage cannot override it, including when settings are unchanged.
+    staged = re.findall(r'(?m)^[ \t]*CommunityPresets\.runStaged\(stages\);\n', text)
+    if len(staged) == 1:
+        return insert(text, staged[0], 'preset banner', """
+if (preset.isSystem && preset.name === "Christmas") stages.push(function() {
+    Christmas.presetApplied();
+});
+""", before=True)
+    if staged:
+        raise ValueError('Christmas anchor changed: preset banner (runStaged)')
     # Releases move the helpers wrapping `settings` around, so only the call itself identifies the line.
     lines = re.findall(r'(?m)^[ \t]*Config\.replaceSettings\([^\n]*\bsettings\b[^\n]*\);\n', text)
     if len(lines) != 1:

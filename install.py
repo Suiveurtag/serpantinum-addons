@@ -579,9 +579,11 @@ def patch_network(text):
 def patch_weather_face(text):
     import re
     marker = '// BEGIN serpantinum-addons-v2 weather city obfuscation'
-    anchor = '                        text: Location.city && Location.city !== "" ? Location.city : (root.weatherData && root.weatherData.city ? root.weatherData.city : "Unknown")'
+    indent = ' ' * 24
+    old_city = 'Location.city && Location.city !== "" ? Location.city : (root.weatherData && root.weatherData.city ? root.weatherData.city : "Unknown")'
+    expressions = (old_city, 'Location.city')
     replacement = '''                        // BEGIN serpantinum-addons-v2 weather city obfuscation
-                        property string cityName: Location.city && Location.city !== "" ? Location.city : (root.weatherData && root.weatherData.city ? root.weatherData.city : "Unknown")
+                        property string cityName: __ADDON_CITY_EXPRESSION__
                         property string obfuscatedCity: ""
 
                         function reshuffleCity() {
@@ -608,11 +610,17 @@ def patch_weather_face(text):
                         // END serpantinum-addons-v2 weather city obfuscation'''
     pattern = re.compile(r'(?m)^[ \t]*// BEGIN serpantinum-addons-v2 weather city obfuscation\n.*?^[ \t]*// END serpantinum-addons-v2 weather city obfuscation\n?', re.S)
     matches = list(pattern.finditer(text))
+    expression = lambda expr: replacement.replace('__ADDON_CITY_EXPRESSION__', expr)
     if matches:
         if len(matches) != 1: raise InstallError('Weather city patch markers are duplicated')
-        return pattern.sub(lambda match: replacement + ('\n' if match.group(0).endswith('\n') else ''), text, count=1)
-    if text.count(anchor) != 1: raise InstallError('Weather city label anchor changed')
-    return text.replace(anchor, replacement, 1)
+        block = matches[0].group(0)
+        cities = [expr for expr in expressions if f'{indent}property string cityName: {expr}\n' in block]
+        if len(cities) != 1: raise InstallError('Weather city label anchor changed')
+        return pattern.sub(lambda match: expression(cities[0]) + ('\n' if match.group(0).endswith('\n') else ''), text, count=1)
+    anchors = [(expr, f'{indent}text: {expr}\n') for expr in expressions]
+    if sum(text.count(anchor) for _, anchor in anchors) != 1:
+        raise InstallError('Weather city label anchor changed')
+    return next(text.replace(anchor, expression(expr) + '\n', 1) for expr, anchor in anchors if anchor in text)
 
 
 LEFT_FACE_UPDATE_COMPONENT = '''    // BEGIN serpantinum-addons-v2 update button

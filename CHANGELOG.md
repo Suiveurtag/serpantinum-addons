@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.2.3-1] - 2026-12-05
+
+### Fixed
+- Weather: restore city name obfuscation on Serpantinum 2.7.2 without changing the new visibility rule.
+- Christmas: turn on the banner after the built-in Christmas preset's staged settings have been applied, even when the preset settings are unchanged.
+
+Validation: dry-run and targeted tests on Serpantinum 2.7.1 and 2.7.2. No live Quickshell/Hyprland validation for 2.7.2; the compatibility stamp is unchanged.
+
 ## [2.2.3] - 2026-12-03
 
 Needs Serpantinum 2.7.1.
