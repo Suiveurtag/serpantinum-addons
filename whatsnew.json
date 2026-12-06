@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "2.2.3-2",
+      "notes": [
+        {
+          "addon": "All addons",
+          "text": "Clean development checkouts can now install published updates from the About panel."
+        },
+        {
+          "addon": "All addons",
+          "text": "Already-installed source changes no longer keep the update action stuck."
+        }
+      ]
+    },
+    {
       "version": "2.2.3-1",
       "title": "Serpantinum 2.7.2 compatibility",
       "notes": [

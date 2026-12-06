@@ -18,15 +18,17 @@ QtObject {
     property string error: ""
     property string checkedAt: ""
     property bool checking: false
+    property bool localChanges: false
 
     readonly property bool updateAvailable: state === "available"
     readonly property bool needsReinstall: state === "reinstall_needed"
-    readonly property bool attention: updateAvailable || needsReinstall
+    readonly property bool needsLocalApply: state === "dev" && localChanges
+    readonly property bool attention: updateAvailable || needsReinstall || needsLocalApply
 
     readonly property var knownStates: ["not_installed", "reinstall_needed", "error", "serpantinum_outdated", "incompatible", "available", "dev", "up_to_date"]
     readonly property var knownCompat: ["ok", "too_old", "newer_than_tested", "unknown"]
     // The only arguments launch() will ever pass to install.sh.
-    readonly property var allowedArgs: ["update", "reinstall", "--focus uninstall"]
+    readonly property var allowedArgs: ["update", "reinstall", "apply-local-changes", "--focus uninstall"]
 
     readonly property string installerBase: "https://raw.githubusercontent.com/Suiveurtag/serpantinum-addons/"
     // Pinned to the release tag when a version is known (validated, so nothing can be injected); main otherwise.
@@ -78,6 +80,7 @@ QtObject {
         root.notesUrl = data.notes_url ? String(data.notes_url) : "";
         root.checkedAt = data.checked_at ? String(data.checked_at) : "";
         root.error = data.error ? String(data.error) : "";
+        root.localChanges = data.local_changes === true;
         root.state = data.state;
         root.checking = false;
     }
@@ -86,6 +89,11 @@ QtObject {
     // installer when curl cannot fetch the script (offline, GitHub down).
     function installCommand(args) {
         if (root.allowedArgs.indexOf(args) === -1) return "";
+        if (args === "apply-local-changes") {
+            return 'src=$(python3 "$HOME/.local/share/serpantinum-addons-v2/scripts/addons_release.py" source); '
+                + 'if [ -n "$src" ] && [ -f "$src/addons.py" ]; then echo "Using local checkout: $src"; python3 "$src/addons.py" reinstall; '
+                + 'else echo "Local addons checkout unavailable; cannot apply local changes."; fi';
+        }
         return 'if s=$(curl -fsSL ' + root.installerUrl + ') && [ -n "$s" ]; then bash -c "$s" _ ' + args + '; '
             + 'elif [ -f "' + root.localInstaller + '" ]; then bash "' + root.localInstaller + '" ' + args + '; '
             + 'else src=$(python3 "$HOME/.local/share/serpantinum-addons-v2/scripts/addons_release.py" source); '

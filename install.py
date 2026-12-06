@@ -708,7 +708,7 @@ LEFT_FACE_UPDATE_COMPONENT = '''    // BEGIN serpantinum-addons-v2 update button
         }
     }
 
-    readonly property string updateState: Updater.updateAvailable ? "serpantinum" : (AddonsUpdater.updateAvailable ? "addons" : "")
+    readonly property string updateState: Updater.updateAvailable ? "serpantinum" : (AddonsUpdater.updateAvailable || AddonsUpdater.needsLocalApply ? "addons" : "")
     // Settings → Bar → Modules → Actions → "Show update icon" (bar.menuShowUpdate, default on). Previews show the icon whenever the option is on, even without an update, so the toggle is visible.
     readonly property string updateShown: updateState !== "" ? updateState : "serpantinum"
     readonly property bool showUpdate: {
@@ -2560,6 +2560,7 @@ def record_install(result, options, state):
     previous = old.get('version') if old.get('version') != version else old.get('previous_version')
     release.write_install_state({
         'previous_version': previous, 'version': version, 'commit': git_commit(), 'channel': channel, 'source': str(SOURCE),
+        'source_fingerprint': release.source_fingerprint(SOURCE),
         'serpantinum_version': state['version'], 'serpantinum_commit': state['commit'],
         'installed_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
         'without': without, 'manifest': result.manifest, 'written': result.written,

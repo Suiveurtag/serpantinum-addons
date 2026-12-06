@@ -11,7 +11,7 @@ Rectangle {
     property bool showUninstall: false
 
     readonly property string st: AddonsUpdater.state
-    readonly property bool canInstall: st === "available" || st === "reinstall_needed"
+    readonly property bool canInstall: st === "available" || st === "reinstall_needed" || AddonsUpdater.needsLocalApply
     readonly property bool blocked: st === "incompatible" || st === "serpantinum_outdated"
     property real panelProgress: (canInstall || blocked) ? 1.0 : 0.0
     Behavior on panelProgress {
@@ -192,6 +192,7 @@ Rectangle {
                 Text {
                     Layout.topMargin: card.s(4)
                     text: card.st === "reinstall_needed" ? "Addons need reinstalling"
+                        : AddonsUpdater.needsLocalApply ? "Local changes detected"
                         : "Addons update" + (AddonsUpdater.remoteVersion !== "" ? " v" + card.bareVersion(AddonsUpdater.remoteVersion) : "")
                     font.family: ThemeBackend.fontFamily
                     font.weight: Font.Bold
@@ -232,7 +233,8 @@ Rectangle {
                         visible: card.canInstall
                         Layout.fillWidth: true
                         Layout.preferredHeight: card.s(38)
-                        buttonText: card.st === "reinstall_needed" ? "Reinstall addons" : "Update addons"
+                        buttonText: AddonsUpdater.needsLocalApply ? "Apply local changes"
+                            : card.st === "reinstall_needed" ? "Reinstall addons" : "Update addons"
                         buttonIcon: "󰏗"
                         accentColor: ThemeBackend.peach
                         baseColor: ThemeBackend.surface0
@@ -243,7 +245,7 @@ Rectangle {
                         textFontSize: card.s(12)
                         iconFontSize: card.s(16)
                         fillDuration: 1200
-                        onTriggered: card.launchAndClose(card.st === "reinstall_needed" ? "reinstall" : "update")
+                        onTriggered: card.launchAndClose(AddonsUpdater.needsLocalApply ? "apply-local-changes" : card.st === "reinstall_needed" ? "reinstall" : "update")
                     }
                 }
             }

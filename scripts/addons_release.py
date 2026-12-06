@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -269,6 +271,47 @@ def _local_version(inst):
         return None
 
 
+def source_fingerprint(source) -> str | None:
+    """Fingerprint tracked edits and untracked files in a checkout."""
+    try:
+        root = str(source)
+        diff = subprocess.run(["git", "-C", root, "diff", "HEAD", "--binary"], capture_output=True, timeout=10, check=True).stdout
+        untracked = subprocess.run(["git", "-C", root, "ls-files", "--others", "--exclude-standard", "-z"], capture_output=True, timeout=10, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    digest = hashlib.sha256(diff)
+    for relative in untracked.split(b"\0"):
+        if not relative:
+            continue
+        path = Path(source) / os.fsdecode(relative)
+        digest.update(relative + b"\0")
+        try:
+            digest.update(path.read_bytes())
+        except OSError:
+            digest.update(b"<unreadable>")
+    return digest.hexdigest()
+
+
+def _has_local_changes(inst) -> bool:
+    """Whether the dev checkout changed since its last successful install."""
+    source = (inst or {}).get("source")
+    if not source:
+        return False
+    current = source_fingerprint(source)
+    baseline = (inst or {}).get("source_fingerprint")
+    if current is None:
+        return False
+    if baseline is None:
+        try:
+            return bool(subprocess.run(
+                ["git", "-C", source, "status", "--porcelain", "--untracked-files=normal"],
+                capture_output=True, text=True, timeout=5, check=True,
+            ).stdout.strip())
+        except (OSError, subprocess.SubprocessError):
+            return False
+    return current != baseline
+
+
 def check(force=False, fetch=None) -> dict:
     inst = read_install_state()
     ss = serpantinum_state()
@@ -283,6 +326,7 @@ def check(force=False, fetch=None) -> dict:
         "notes_url": None,
         "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "error": None,
+        "local_changes": _has_local_changes(inst),
     }
     if not inst:
         out["state"] = "not_installed"
@@ -293,9 +337,9 @@ def check(force=False, fetch=None) -> dict:
             or inst.get("serpantinum_commit") != ss["commit"]):
         out["state"] = "reinstall_needed"
         return out
-    # A development checkout is the user's update source; a tagged release
-    # cannot tell whether that checkout is current, so never mark it outdated.
-    if inst.get("channel") == "dev":
+    # Keep dirty development checkouts on their local source. A clean checkout
+    # can safely compare against releases and use the normal update flow.
+    if inst.get("channel") == "dev" and out["local_changes"]:
         out["state"] = "dev"
         return out
     try:

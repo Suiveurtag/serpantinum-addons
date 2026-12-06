@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.2.3-2] - 2026-12-06
+
+Needs Serpantinum 2.7.2.
+
+### Fixed
+- Clean development checkouts can now find and install published addon updates.
+- Source changes already installed in the shell no longer keep the update action stuck.
+
 ## [2.2.3-1] - 2026-12-05
 
 ### Fixed
