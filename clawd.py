@@ -11,7 +11,7 @@ MARK = 'serpantinum-clawd-v2'
 TYPES = ['singleton Clawd 1.0 clawd/Clawd.qml'] + [f'{name} 1.0 clawd/{name}.qml' for name in
          ('AddonClawd', 'ClawdOverlay', 'ClawdPet', 'ClawdWorld', 'ClawdEvents', 'ClawdSprite', 'ClawdMenu', 'ClawdBubble', 'ClawdJournal', 'ClawdThought', 'ClawdSettings', 'ClawdCard',
           'ClawdSingularity', 'ClawdBlast', 'ClawdNuke', 'ClawdRevive', 'ClawdRecharge', 'ClawdSymphony', 'ClawdSurge', 'ClawdSmash', 'ClawdChat', 'ClawdBrain',
-          'ClawdDream', 'ClawdDreamSurf', 'ClawdDreamPirate', 'ClawdNightmareGemini', 'ClawdNightmareOuroboros', 'ClawdCrashScreen', 'ClawdCrash', 'ClawdNightmareCrash', 'ClawdDreamBubble')]
+          'ClawdDream', 'ClawdDreamSurf', 'ClawdDreamPirate', 'ClawdDreamChristmas', 'ClawdNightmareGemini', 'ClawdNightmareOuroboros', 'ClawdCrashScreen', 'ClawdCrash', 'ClawdNightmareCrash', 'ClawdDreamBubble')]
 CHORD = 'SUPER + SHIFT + L'
 
 

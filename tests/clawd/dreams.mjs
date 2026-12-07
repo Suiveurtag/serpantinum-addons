@@ -9,16 +9,17 @@ const always = v => () => v;
 assert.equal(byId('surf').scene, 'ClawdDreamSurf');
 assert.equal(byId('gemini').jump, 11.0);
 assert.equal(byId('nope'), null);
+assert.equal(byId('christmas').scene, 'ClawdDreamChristmas');
 assert.equal(byId('pirate').scene, 'ClawdDreamPirate');
 assert.equal(byId('pirate').kind, 'dream');
 assert.deepEqual(byId('pirate').wake, ['cry', 'sad']);
 for (const d of DREAMS) assert.ok(d.kind === 'dream' || d.wake === undefined, d.id + ': only a dream wakes him into clips');
-for (const n of ['dream', 'nightmare', 'blanket', 'sleepwalk', 'dream_surf', 'dream_pirate', 'nightmare_gemini', 'nightmare_ouroboros', 'nightmare_bsod', 'nightmare_panic']) assert.ok(NAMES.includes(n), n);
+for (const n of ['dream', 'nightmare', 'blanket', 'sleepwalk', 'dream_surf', 'dream_pirate', 'dream_christmas', 'nightmare_gemini', 'nightmare_ouroboros', 'nightmare_bsod', 'nightmare_panic']) assert.ok(NAMES.includes(n), n);
 assert.equal(NAMES.length, 4 + DREAMS.length);
 assert.ok(MUMBLES.length >= 5 && BLANKET_MUMBLES.length >= 1);
 
 // pick: kind filter, fallback, unseen boost (x2 => ~2/3 vs 1/3 with two equal entries; use a temp-free check via counts on same kind)
-assert.ok(['surf', 'pirate'].includes(pick('dream', rnd, {})));
+assert.ok(['surf', 'pirate', 'christmas'].includes(pick('dream', rnd, {})));
 assert.ok(['gemini', 'ouroboros', 'bsod', 'panic'].includes(pick('nightmare', rnd, {})));
 for (const id of ['bsod', 'panic']) { assert.equal(byId(id).kind, 'nightmare'); assert.ok(byId(id).jump < byId(id).duration, id); }
 assert.equal(byId('ouroboros').scene, 'ClawdNightmareOuroboros');
@@ -32,9 +33,9 @@ assert.equal(pickKind(always(0.1)), 'nightmare');
 assert.equal(pickKind(always(0.9)), 'dream');
 // unseen x2: across both kinds with kind=null fallback is not testable; check weight via mixed pool by seeding pick(null) with fixed kind roll
 // pick(null) with rnd sequence: kind roll then weight roll -> total weights 2 (unseen) for single entry, still returns it
-// dream kind, surf seen (weight 1) then pirate unseen (weight 2): 0.5 * 3 = 1.5 falls in the unseen one
+// dream kind, surf seen (weight 1), pirate and christmas unseen (weight 2 each): 0.5 * 5 = 2.5 falls in pirate, 0.1 * 5 in surf
 assert.equal(pick(null, (() => { let i = 0; return () => [0.9, 0.5][i++ % 2]; })(), { surf: { n: 1 } }), 'pirate');
-assert.equal(pick(null, (() => { let i = 0; return () => [0.9, 0.2][i++ % 2]; })(), { surf: { n: 1 } }), 'surf');
+assert.equal(pick(null, (() => { let i = 0; return () => [0.9, 0.1][i++ % 2]; })(), { surf: { n: 1 } }), 'surf');
 
 // record: immutability, counts, cap, malformed state
 const s0 = { seen: { surf: { n: 1, first: 5, last: 5 } }, log: [{ id: 'surf', kind: 'dream', at: 5 }] };
