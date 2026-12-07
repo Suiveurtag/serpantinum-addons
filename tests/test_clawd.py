@@ -40,7 +40,7 @@ ANIMATIONS += FIDGETS_STAND + FIDGETS_SIT + FIDGETS_PERCH + WORK_LOT_9 + ['think
 SHAKEN = ['drag_shake', 'drag_dizzy', 'dizzy', 'dizzy_fall']  # lot 10: shaken while dragged, then the dizzy landings
 ANIMATIONS += SHAKEN
 SHAKEN += ['drag_catch']  # lot 11: caught in mid-air (held like drag, same checks)
-ANIMATIONS += ['drag_catch']
+ANIMATIONS += ['drag_catch', 'cry']
 SPECIALS = ['book_idle', 'book_blink', 'bike_ride', 'broom_fly', 'boat_idle', 'boat_row_in', 'boat_row', 'boat_row_out', 'boat_row_brief', 'boat_fish_in', 'boat_fish_wait', 'boat_fish_catch', 'boat_fish_out', 'boat_bino', 'carry_walk', 'camp_stand', 'camp_fire_build', 'camp_fire_burn', 'camp_fire_die', 'camp_binoc_raise', 'camp_binoc_look_right', 'camp_binoc_flip_left', 'camp_binoc_look_left', 'camp_binoc_lower', 'camp_camera_raise', 'camp_camera_shoot', 'camp_camera_away', 'camp_lie_down', 'camp_lie_idle', 'camp_stand_up', 'content_idle', 'content_bounce']  # the idle specials: own canvas (w, h) and grip
 ANIMATIONS += SPECIALS
 HOOKS = ROOT/'scripts/clawd/hooks.py'
@@ -143,6 +143,7 @@ class ClawdInstallTests(unittest.TestCase):
         files = sorted(p for p in PAYLOAD.rglob('*') if p.is_file())
         names = {str(p.relative_to(PAYLOAD)) for p in files}
         expected = ({line.split()[-1].removeprefix('clawd/') for line in clawd.TYPES} | {'sprites/clawd.json'} | {f'sprites/{a}.png' for a in ANIMATIONS + ['hand', 'antimatter', 'smoke', 'mushroom', 'orchestra', 'clone', 'gemini']}
+                    | {f'sprites/pirate_{p.name}' for p in (ROOT/'scripts/clawd/pirate').iterdir()}
                     | {'js/world.mjs', 'js/mind.mjs', 'js/beat.mjs', 'js/acts.mjs', 'js/dreams.mjs', 'js/effort.mjs', 'js/fidgets.mjs', 'shaders/manifest.json'} | {f'shaders/{n}.frag{q}' for n in SHADERS for q in ('', '.qsb')})
         self.assertEqual(names, expected)  # nothing stray gets installed
         self.assertEqual(len(copied), len(files))
@@ -155,7 +156,7 @@ class ClawdInstallTests(unittest.TestCase):
             elif b'shaders/' not in source.read_bytes() or source.suffix != '.qml':
                 self.assertEqual((path, blob), (qs/'clawd'/source.relative_to(PAYLOAD), source.read_bytes()))
         used = {'ClawdBlast.qml': ['desk', 'fx', 'lens'], 'ClawdNuke.qml': ['nuke', 'lens'], 'ClawdRevive.qml': ['revive'], 'ClawdSmash.qml': ['smash'], 'ClawdSymphony.qml': ['symphony'], 'ClawdSurge.qml': ['bulge', 'surge', 'clone'],
-                'ClawdDream.qml': ['dream'], 'ClawdDreamSurf.qml': ['clone'], 'ClawdNightmareGemini.qml': ['evil']}  # Ouroboros draws with plain items: no shader of its own
+                'ClawdDream.qml': ['dream'], 'ClawdDreamSurf.qml': ['clone'], 'ClawdDreamPirate.qml': ['tint'], 'ClawdNightmareGemini.qml': ['evil']}  # Ouroboros draws with plain items: no shader of its own
         for qml, names in used.items():
             text = dict(copied)[qs/'clawd'/qml].decode()
             self.assertNotRegex(text, r'shaders/\w+\.frag\.qsb', qml)

@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Clawd: a new dream, "Pirate token". He hunts the Fortnite Pirate Shop token with Plundarrgh, then with Sir Oscar the Second, watches motivation TikToks, finds it, runs everywhere, empties the Item Shop and tries new skins, then wakes up and understands it was a dream: he cries (new `cry` strip), then he is sad.
+
 ## [2.2.3-2] - 2026-12-06
 
 Needs Serpantinum 2.7.2.

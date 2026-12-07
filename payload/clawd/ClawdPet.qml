@@ -1163,12 +1163,14 @@ Item {
         if (mode !== "nightmare" || !has("sleep_jolt")) return;
         enter("nightmare", "sleep_jolt", mirrored);
     }
-    // The scene is over: a dream returns to the sleep loop, a nightmare wakes him up sweating.
+    // The scene is over: a dream returns to the sleep loop (or, with a `wake` in its entry, wakes him up into those clips:
+    // the pirate token dream, he understands and cries), a nightmare wakes him up sweating.
     function dreamed() {
         if (mode !== "dream" && mode !== "nightmare" || dreamPhase !== "view") return;
-        const nightmare = mode === "nightmare";
+        const nightmare = mode === "nightmare", after = dream && dream.entry.wake ? dream.entry.wake.filter(clip => has(clip)) : [];
         dream = null;
         dreamPhase = "";
+        if (!nightmare && after.length) { react(after[0], mirrored); if (after[1]) chain = after[1]; return; }
         if (!nightmare) { mode = "sleep"; return; }
         wakeSweat();
     }

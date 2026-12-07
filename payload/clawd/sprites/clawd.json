@@ -4603,6 +4603,98 @@
         ]
       ]
     },
+    "cry": {
+      "file": "cry.png",
+      "frames": 21,
+      "fps": 6,
+      "loop": false,
+      "hat": [
+        [
+          10.5,
+          6
+        ],
+        [
+          10.5,
+          5
+        ],
+        [
+          10.5,
+          4
+        ],
+        [
+          10.5,
+          4
+        ],
+        [
+          10.5,
+          4
+        ],
+        [
+          10.5,
+          4
+        ],
+        [
+          10.5,
+          4
+        ],
+        [
+          10.5,
+          5
+        ],
+        [
+          10.5,
+          5
+        ],
+        [
+          10.5,
+          5
+        ],
+        [
+          10.5,
+          5
+        ],
+        [
+          10.5,
+          4
+        ],
+        [
+          10.5,
+          5
+        ],
+        [
+          10.5,
+          5
+        ],
+        [
+          10.5,
+          5
+        ],
+        [
+          10.5,
+          4
+        ],
+        [
+          10.5,
+          5
+        ],
+        [
+          10.5,
+          5
+        ],
+        [
+          10.5,
+          5
+        ],
+        [
+          10.5,
+          5
+        ],
+        [
+          10.5,
+          4
+        ]
+      ]
+    },
     "book_idle": {
       "file": "book_idle.png",
       "frames": 1,
@@ -5803,5 +5895,187 @@
     "file": "gemini.png",
     "w": 270,
     "h": 503
+  },
+  "pirate": {
+    "beach": {
+      "file": "pirate_beach.jpg",
+      "w": 960,
+      "h": 506
+    },
+    "cannonball": {
+      "file": "pirate_cannonball.png",
+      "w": 96,
+      "h": 96
+    },
+    "card_blue": {
+      "file": "pirate_card_blue.png",
+      "w": 196,
+      "h": 224
+    },
+    "card_gold": {
+      "file": "pirate_card_gold.png",
+      "w": 196,
+      "h": 224
+    },
+    "card_pink": {
+      "file": "pirate_card_pink.png",
+      "w": 196,
+      "h": 224
+    },
+    "card_teal": {
+      "file": "pirate_card_teal.png",
+      "w": 196,
+      "h": 224
+    },
+    "chest": {
+      "file": "pirate_chest.png",
+      "w": 320,
+      "h": 283
+    },
+    "chest_silver": {
+      "file": "pirate_chest_silver.png",
+      "w": 224,
+      "h": 198
+    },
+    "chest_sprite": {
+      "file": "pirate_chest_sprite.png",
+      "w": 249,
+      "h": 256
+    },
+    "crown": {
+      "file": "pirate_crown.png",
+      "w": 160,
+      "h": 136
+    },
+    "firework": {
+      "file": "pirate_firework.png",
+      "w": 301,
+      "h": 320
+    },
+    "found_gizmo": {
+      "file": "pirate_found_gizmo.png",
+      "w": 480,
+      "h": 306
+    },
+    "found_jam": {
+      "file": "pirate_found_jam.png",
+      "w": 480,
+      "h": 317
+    },
+    "found_loading": {
+      "file": "pirate_found_loading.png",
+      "w": 480,
+      "h": 261
+    },
+    "found_nothing": {
+      "file": "pirate_found_nothing.png",
+      "w": 480,
+      "h": 317
+    },
+    "found_pickaxe": {
+      "file": "pirate_found_pickaxe.png",
+      "w": 480,
+      "h": 362
+    },
+    "frame_gold": {
+      "file": "pirate_frame_gold.png",
+      "w": 320,
+      "h": 320
+    },
+    "item_dragoon": {
+      "file": "pirate_item_dragoon.png",
+      "w": 174,
+      "h": 176
+    },
+    "item_fruit": {
+      "file": "pirate_item_fruit.png",
+      "w": 137,
+      "h": 176
+    },
+    "item_katanas": {
+      "file": "pirate_item_katanas.png",
+      "w": 149,
+      "h": 176
+    },
+    "item_leek": {
+      "file": "pirate_item_leek.png",
+      "w": 134,
+      "h": 176
+    },
+    "item_meat": {
+      "file": "pirate_item_meat.png",
+      "w": 155,
+      "h": 176
+    },
+    "item_pistol": {
+      "file": "pirate_item_pistol.png",
+      "w": 164,
+      "h": 176
+    },
+    "item_rifle": {
+      "file": "pirate_item_rifle.png",
+      "w": 171,
+      "h": 176
+    },
+    "item_roger": {
+      "file": "pirate_item_roger.png",
+      "w": 176,
+      "h": 176
+    },
+    "live": {
+      "file": "pirate_live.png",
+      "w": 140,
+      "h": 59
+    },
+    "logo": {
+      "file": "pirate_logo.png",
+      "w": 560,
+      "h": 157
+    },
+    "oscar": {
+      "file": "pirate_oscar.png",
+      "w": 216,
+      "h": 288
+    },
+    "oscar_gold": {
+      "file": "pirate_oscar_gold.png",
+      "w": 168,
+      "h": 224
+    },
+    "plundarrgh": {
+      "file": "pirate_plundarrgh.png",
+      "w": 227,
+      "h": 288
+    },
+    "plundarrgh_cursed": {
+      "file": "pirate_plundarrgh_cursed.png",
+      "w": 227,
+      "h": 288
+    },
+    "stopwatch": {
+      "file": "pirate_stopwatch.png",
+      "w": 90,
+      "h": 96
+    },
+    "sweet_dreams": {
+      "file": "pirate_sweet_dreams.png",
+      "w": 185,
+      "h": 224
+    },
+    "token": {
+      "file": "pirate_token.png",
+      "w": 383,
+      "h": 384
+    },
+    "victory": {
+      "file": "pirate_victory.png",
+      "w": 640,
+      "h": 214
+    },
+    "wanted": {
+      "file": "pirate_wanted.png",
+      "w": 201,
+      "h": 300
+    }
   }
 }

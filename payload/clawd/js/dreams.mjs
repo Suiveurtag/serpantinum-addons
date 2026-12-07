@@ -2,8 +2,10 @@
 // Kind choice: pick(null, ...) first rolls pickKind() (~25% nightmare, 75% dream), then picks inside that kind; an empty kind falls back to all entries.
 // Plain loops only: Qt's JS engine lacks some Array statics (Array.from etc.).
 // To add a dream: one entry here + a QML scene + the type in clawd.py TYPES.
+// wake (a dream only): [clip, then] = he wakes up at its end and plays them (ClawdPet.dreamed), instead of sleeping on.
 export const DREAMS = [
   { id: 'surf', kind: 'dream', title: 'Rainbow surf', glyph: '✦', scene: 'ClawdDreamSurf', duration: 24, weight: 1 },
+  { id: 'pirate', kind: 'dream', title: 'Pirate token', glyph: '¤', scene: 'ClawdDreamPirate', duration: 58, wake: ['cry', 'sad'], weight: 1 },
   { id: 'gemini', kind: 'nightmare', title: 'Gemini', glyph: '☠', scene: 'ClawdNightmareGemini', duration: 11.7, jump: 11.0, weight: 1 },
   { id: 'ouroboros', kind: 'nightmare', title: 'Ouroboros', glyph: '∞', scene: 'ClawdNightmareOuroboros', duration: 13.5, jump: 12.8, weight: 1 },
   { id: 'bsod', kind: 'nightmare', title: 'Blue screen', glyph: ':(', scene: 'ClawdNightmareBsod', duration: 12.5, jump: 11.6, weight: 1 },

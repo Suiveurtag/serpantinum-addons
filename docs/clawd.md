@@ -290,12 +290,14 @@ all four. While he sleeps, a tick every 14–28 s (60 s in low motion) may bring
 
 Click the cloud to watch the dream: `ClawdDream.qml` plays the entry's scene under him over the whole screen
 (click-through), wrapped in `shaders/dream.frag` (an iris opening from his head, pastel vignette and stars; for a
-nightmare black-red flicker and grain). He keeps sleeping through a dream. A nightmare ends in a jumpscare: he jolts
+nightmare black-red flicker and grain). He keeps sleeping through a dream, unless its entry has a `wake` (the pirate
+token: when it ends he wakes up into `cry`, then `sad`). A nightmare ends in a jumpscare: he jolts
 awake (`sleep_jolt`) and wakes up sweating. Anything else (a click, a drag, work, a quota scene, the chat) ends the dream.
 
 | Dream | Kind | Length | Scene |
 | --- | --- | --- | --- |
 | Rainbow surf | dream | 24 s | `ClawdDreamSurf.qml`: the surge's max helper (`clone` poses 38–49, `clone.frag` rainbow) surfs a wave of rainbow tokens, two flips, a shaka under the moon |
+| Pirate token | dream | 58 s | `ClawdDreamPirate.qml`, the Fortnite Treasure Hunters token hunt (pictures `sprites/pirate_*`, manifest `pirate`, sources in `scripts/clawd/pirate/`): the grind with Plundarrgh on a ball and chain (six chests, six "YOU FOUND..." popups, the counter up to 196,880), the "LISTEN UP." meme and "ahh almost... almost", Captain's Day (Sir Oscar the Second one-taps a chest, Plundarrgh turns cursed and puts up a wanted poster, Oscar's own "LISTEN UP."), three motivation TikToks on a phone, Treasure Hour 10x, chest #196,880: the token, fireworks, Victory Royale, a crown; he runs all over the screen; the Item Shop, everything free, four skins (`tint.frag` gold, cursed, fortune, galaxy); then it all goes grey, "YOU FOUND NOTHING!", "...it was a dream." He wakes up crying (`cry`, then `sad`) |
 | Gemini | nightmare | 11.7 s | `ClawdNightmareGemini.qml`: her drawing (`sprites/gemini.png`) in the dark, made evil by `shaders/evil.frag` (glitch slices, RGB split, red eyes); jumpscare at 11 s |
 | Ouroboros | nightmare | 13.5 s | `ClawdNightmareOuroboros.qml`: the serpent bites its own tail and turns; the ring nests inside itself at every scale, an endless zoom, then a figure eight `∞`; plain pixel squares, no shader of its own; jumpscare at 12.8 s |
 | Blue screen | nightmare | 12.5 s | `ClawdNightmareCrash.qml` (`kind: bsod`) around `ClawdCrashScreen.qml`: the Windows 10 blue screen, but the % stops at 99 and the stop code is `CLAWD_DIED_IN_HIS_SLEEP`; flicker, jumpscare at 11.6 s |
@@ -306,9 +308,9 @@ the journal's `☾ dreams` tab shows the collection (`? ???` for the ones he nev
 recent ones with their time. Waking up after 15 min or more is groggy (`wake_groggy`: squint, yawn, stretch, wobble); a
 blanket is thrown off first (`sleep_blanket_out`).
 
-IPC: `play dream`, `play nightmare` (a random one), `play dream_surf`, `play nightmare_gemini`, `play nightmare_ouroboros`, `play nightmare_bsod`, `play nightmare_panic` (the cloud appears: click it),
+IPC: `play dream`, `play nightmare` (a random one), `play dream_surf`, `play dream_pirate`, `play nightmare_gemini`, `play nightmare_ouroboros`, `play nightmare_bsod`, `play nightmare_panic` (the cloud appears: click it),
 `play blanket`, `play sleepwalk`; every new strip also plays by name. A new dream: an entry in `js/dreams.mjs` `DREAMS`
-(`id`, `kind`, `title`, `glyph`, `scene`, `duration`, `jump` for a nightmare), a scene file taking `t`, `manifest`, `pixel`,
+(`id`, `kind`, `title`, `glyph`, `scene`, `duration`, `jump` for a nightmare, `wake: [clip, then]` for a dream that wakes him up), a scene file taking `t`, `manifest`, `pixel`,
 `ox`, `oy`, `floorY`, `seed`, `reduced`, one line in `ClawdDream.qml` `scenes`, and its name in `clawd.py` `TYPES`.
 Storyboard: `animations/DREAMS.md` in the Clawd project.
 

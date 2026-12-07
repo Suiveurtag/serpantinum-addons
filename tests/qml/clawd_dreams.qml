@@ -60,7 +60,7 @@ ShellRoot {
                 p.openDream();
                 expect(p.mode === "dream" && p.dreamPhase === "view" && p.asleep, "the click opens the dream");
                 expect(Clawd.dreams.seen.surf.n === 1 && Clawd.dreams.log.length === 1 && Clawd.dreams.log[0].id === "surf", "it joins his collection");
-                expect(Clawd.dreamBook.filter(d => d.seen).length === 1 && Clawd.dreamBook.length === 5, "the book: 1/5");
+                expect(Clawd.dreamBook.filter(d => d.seen).length === 1 && Clawd.dreamBook.length === 6, "the book: 1/6");
                 break;
             case 7:
                 if (!wait(ov.dreamScene.visible && ov.dreamScene.t > 0, "the overlay plays the dream")) break;
@@ -69,6 +69,11 @@ ShellRoot {
                 break;
             case 8:
                 if (!wait(p.mode === "sleep" && p.dreamPhase === "" && !p.dream, "the dream ends: still asleep")) break;
+                // the pirate token dream ends by waking him up: he understands, he cries, then he is sad
+                expect(p.startDream("pirate") && (p.openDream(), p.mode === "dream"), "the pirate token dream plays");
+                p.dreamed();
+                expect(p.mode === "react" && p.animation === "cry" && p.chain === "sad" && !p.asleep && !p.dream, "it was a dream: awake, crying, then sad");
+                p.sleep("classic");
                 expect(p.startDream("gemini") && ov && p.dream.entry.kind === "nightmare", "a nightmare cloud");
                 break;
             case 9:

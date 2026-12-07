@@ -17,6 +17,8 @@ then (38..49) the dream surfer on a brown 'k' board with a gold 'q' stripe: ride
 launch, tuck, back view (mid-flip), landing squash, shaka (ClawdDreamSurf.qml picks them by index).
 lot 7 (sleep): the blanket clips use SLEEPY (blanket blue 'b', quilting 'n', pink trim 'p', sweat 'y'); a roll's last frame is the mirror
 of its loop's frame 0 (the pet flips `mirrored` when it ends). gemini.png (the nightmare's drawing) is copied as is from scripts/clawd/gemini.png.
+lot 12 (the pirate token dream, ClawdDreamPirate.qml): cry (SLEEPY palette for its 'y' tears) opens on sleep's first frame and ends on sad's;
+the scene's pictures are copied as is from scripts/clawd/pirate/<name> to pirate_<name> (manifest 'pirate': {name: {file, w, h}}).
 recharge = the 5 h reset poses (ClawdRecharge.qml): drained and dark ('e'), refilling from the feet up in 5 levels, white, cream.
 lot 9 (idle fidgets, js/fidgets.mjs, and one more working loop per family): the base palette only. A standing fidget's first and last frames
 are idle's first frame, a perched one's are perch's (same grip), so the pet enters and leaves them without a jump.
@@ -101,6 +103,8 @@ ANIMS = {
     'drag_shake': (12, True), 'drag_dizzy': (6, True), 'dizzy': (8, False), 'dizzy_fall': (8, False),
     # lot 11, caught in mid-air: wide eyes and arms flung up, his legs swing on with the throw, overshoot and settle into drag
     'drag_catch': (14, False),
+    # lot 12, the pirate token dream: he wakes up from it, looks around, understands, and cries (blue 'y' tears), then sad
+    'cry': (6, False),
 }
 BLAST = {**PALETTE, **{k: tuple(bytes.fromhex(v)) + (255,) for k, v in {
     'a': 'e8946c', 'b': 'f4b68e', 'c': 'fcddc2', 'w': 'ffffff', 'v': '6e3bff'}.items()}}
@@ -118,10 +122,11 @@ SPECIALS = ('book_idle', 'book_blink', 'bike_ride', 'broom_fly', 'boat_idle', 'b
             'camp_binoc_lower', 'camp_camera_raise', 'camp_camera_shoot', 'camp_camera_away', 'camp_lie_down', 'camp_lie_idle', 'camp_stand_up',
             'content_idle', 'content_bounce')
 SLEEPY = {**PALETTE, **{k: tuple(bytes.fromhex(v)) + (255,) for k, v in {'b': '6f8fd8', 'n': '4a63b0', 'p': 'f4b6c8', 'y': '8fd3ff'}.items()}}
-SLEEPY_CLIPS = {'sleep_blanket_in', 'sleep_blanket', 'sleep_blanket_roll', 'sleep_blanket_out', 'sleep_jolt'}
+SLEEPY_CLIPS = {'sleep_blanket_in', 'sleep_blanket', 'sleep_blanket_roll', 'sleep_blanket_out', 'sleep_jolt', 'cry'}
 NEW = {'nuke', 'dead', 'dead_land', 'revive', 'tada', 'recharge', 'conduct', 'surge'}
 HAND = Path(__file__).resolve().parent/'hand-pet.gif'
 GEMINI = Path(__file__).resolve().parent/'gemini.png'
+PIRATE = Path(__file__).resolve().parent/'pirate'
 HAND_SCALE = 3  # source frames are 474x498, Clawd shows the hand at most ~16 px x8
 
 
@@ -283,6 +288,11 @@ def build():
     files['gemini.png'] = GEMINI.read_bytes()
     gw, gh = Image.open(GEMINI).size
     manifest['gemini'] = {'file': 'gemini.png', 'w': gw, 'h': gh}
+    manifest['pirate'] = {}
+    for source in sorted(PIRATE.iterdir()):
+        files[f'pirate_{source.name}'] = source.read_bytes()
+        with Image.open(source) as picture:
+            manifest['pirate'][source.stem] = {'file': f'pirate_{source.name}', 'w': picture.width, 'h': picture.height}
     files['clawd.json'] = (json.dumps(manifest, indent=2) + '\n').encode()
     return files
 
