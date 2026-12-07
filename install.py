@@ -42,6 +42,7 @@ import release_ui
 import seasonal
 import snowhush
 import tokens
+import lyrics_cyberpunk
 import userpath
 import seasonal_surfaces
 from datetime import datetime, timezone
@@ -2024,6 +2025,7 @@ COMPANIONS = [
     Companion('tokens', tokens, 'without_tokens'),
     Companion('calendar', agenda, 'without_calendar'),
     Companion('christmas', christmas, 'without_christmas'),
+    Companion('lyrics', lyrics_cyberpunk, 'without_lyrics'),
 ]
 
 PAYLOAD_FILES = {
@@ -2186,7 +2188,7 @@ def focus_dashboard(text):
     return text.replace(old, new, 1)
 
 
-COMPANION_LABELS = {'halloween': 'Halloween', 'capri': 'Capri', 'clawd': 'Clawd', 'tokens': 'AI tokens', 'calendar': 'Google Calendar', 'christmas': 'Christmas'}
+COMPANION_LABELS = {'halloween': 'Halloween', 'capri': 'Capri', 'clawd': 'Clawd', 'tokens': 'AI tokens', 'calendar': 'Google Calendar', 'christmas': 'Christmas', 'lyrics': 'Cyberpunk lyrics'}
 SHELL_TOOL_LABELS = {'window-outline': 'Window outline', 'color-picker': 'Color picker', 'awake': 'Keep awake', 'draw': 'Desktop drawing',
                      'zoom': 'Desktop zoom', 'spotlight': 'Mouse spotlight', 'snow-hush': 'Snow Hush'}
 QMLDIRS = {
@@ -2210,12 +2212,12 @@ def hook_name(feature, path):
 
 
 def build_plan(without_halloween=False, without_capri=False, without_clawd=False, without_tokens=False, without_beamer=False, without_calendar=False,
-               without_christmas=False, excluded=None):
+               without_christmas=False, without_lyrics=False, excluded=None):
     """Compute every change in memory. A patch that no longer fits leaves its whole feature out (plan.skipped);
     only a broken copy of the addons themselves raises InstallError."""
     options = {'without_halloween': without_halloween, 'without_capri': without_capri,
                'without_clawd': without_clawd, 'without_tokens': without_tokens, 'without_beamer': without_beamer,
-               'without_calendar': without_calendar, 'without_christmas': without_christmas}
+               'without_calendar': without_calendar, 'without_christmas': without_christmas, 'without_lyrics': without_lyrics}
     plan = Plan()
     plan.options = options
     features = Features(plan, dict(excluded or {}))
@@ -2250,7 +2252,8 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
     try:
         resources = {'halloween': resource_payloads, 'capri': capri_resources,
                      'clawd': clawd.resources(SOURCE/'payload/clawd', QS), 'tokens': tokens.resources(SOURCE/'payload/tokens', QS),
-                     'calendar': agenda.resources(SOURCE/'payload/gcal', QS), 'christmas': christmas.resources(SOURCE/'payload/christmas', QS)}
+                     'calendar': agenda.resources(SOURCE/'payload/gcal', QS), 'christmas': christmas.resources(SOURCE/'payload/christmas', QS),
+                     'lyrics': lyrics_cyberpunk.resources(SOURCE/'payload/lyrics-cyberpunk', QS)}
         bootintro_resources = bootintro.resources(QS, SOURCE/'payload/bootintro')
         snowhush_media = [(QS/'snowhush'/name, (SOURCE/'payload/snowhush'/name).read_bytes())
                           for name in ('winter.jpg', 'Shrikhand-Regular.ttf', 'Shrikhand-OFL.txt')]
@@ -2794,12 +2797,12 @@ def prepare(options, state, unattended=False):
 
 # --------------------------------------------------------------------------- install
 def install(without_halloween=False, without_capri=False, without_clawd=False, without_tokens=False, check=False, force=False, quiet=False, without_beamer=False,
-            without_calendar=False, without_christmas=False, unattended=False):
+            without_calendar=False, without_christmas=False, without_lyrics=False, unattended=False):
     """Install (or, with check=True, only compute) the addons. Raises InstallError; returns a report dict."""
     report = {'quiet': quiet, 'changes': 0, 'changed_files': [], 'warnings': [], 'backup': None, 'skipped': [], 'disabled': None}
     options = {'without_halloween': without_halloween, 'without_capri': without_capri, 'without_clawd': without_clawd,
                'without_tokens': without_tokens, 'without_beamer': without_beamer, 'without_calendar': without_calendar,
-               'without_christmas': without_christmas}
+               'without_christmas': without_christmas, 'without_lyrics': without_lyrics}
     configure_paths()
     state, status, report['warnings'] = gate(force)
     for warning in report['warnings']:
@@ -3277,6 +3280,7 @@ def main(argv=None):
     parser.add_argument('--without-clawd', action='store_true', help='Remove the Clawd desktop pet while retaining other v2 addons')
     parser.add_argument('--without-tokens', action='store_true', help='Remove the AI token widget and its collector service while retaining other v2 addons')
     parser.add_argument('--without-calendar', action='store_true', help='Remove the calendar (Google Calendar / iCal) addon and its sync service while retaining other v2 addons')
+    parser.add_argument('--without-lyrics', action='store_true', help='Remove the cyberpunk synced-lyrics Music variant while retaining other v2 addons')
     parser.add_argument('--without-beamer', action='store_true', help='Skip the Beamer (KVM) integration: launcher and compositor adapters')
     parser.add_argument('--check', action='store_true', help='Compute everything but write nothing')
     parser.add_argument('--json', action='store_true', help='Print one JSON object instead of prose (with --check, install or --uninstall)')
@@ -3298,7 +3302,7 @@ def main(argv=None):
         else:
             report = install(without_halloween=args.without_halloween, without_capri=args.without_capri, without_clawd=args.without_clawd,
                              without_tokens=args.without_tokens, without_beamer=args.without_beamer, without_calendar=args.without_calendar,
-                             without_christmas=args.without_christmas, check=args.check, force=args.force, quiet=args.json)
+                             without_christmas=args.without_christmas, without_lyrics=args.without_lyrics, check=args.check, force=args.force, quiet=args.json)
     except InstallError as error:
         errors, code = [error], error.code
         if not args.json: print_error(error)
