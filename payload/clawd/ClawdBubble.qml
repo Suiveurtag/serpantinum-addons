@@ -28,7 +28,7 @@ Item {
     Text {
         id: label
         x: 2 * bubble.cw; y: bubble.lh
-        font.family: ThemeBackend.fontFamily; font.pixelSize: Math.round(Scaler.s(12))
+        font.family: "monospace"; font.pixelSize: Math.round(Scaler.s(12))
         color: ThemeBackend.text
         textFormat: Text.PlainText
         text: bubble.text

@@ -54,13 +54,13 @@ Rectangle {
     border.width: Math.max(1, Math.round(rootObj.s(1)))
     border.color: Qt.alpha(ThemeBackend.surface1, 0.6)
 
-    TextMetrics { id: cell; text: "─"; font.family: ThemeBackend.fontFamily; font.pixelSize: card.px }
-    FontMetrics { id: metrics; font.family: ThemeBackend.fontFamily; font.pixelSize: card.px }
+    TextMetrics { id: cell; text: "─"; font.family: "monospace"; font.pixelSize: card.px }
+    FontMetrics { id: metrics; font.family: "monospace"; font.pixelSize: card.px }
     Timer { interval: 530; repeat: true; running: card.animate; onTriggered: card.cursorOn = !card.cursorOn }
     Timer { id: summonedTimer; interval: 2600; onTriggered: card.summoned = false }
 
     component T: Text {
-        font.family: ThemeBackend.fontFamily
+        font.family: "monospace"
         font.pixelSize: card.px
         color: card.ink
         textFormat: Text.PlainText
@@ -99,7 +99,7 @@ Rectangle {
             anchors.fill: parent
             text: field.value
             clip: true
-            font.family: ThemeBackend.fontFamily
+            font.family: "monospace"
             font.pixelSize: card.px
             color: card.ink
             selectionColor: card.accent

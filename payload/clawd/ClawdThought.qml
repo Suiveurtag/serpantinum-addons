@@ -26,7 +26,7 @@ Item {
     width: row.implicitWidth + Scaler.s(12)
     height: row.implicitHeight + Scaler.s(2)
 
-    component T: Text { font.family: ThemeBackend.fontFamily; font.pixelSize: Math.round(Scaler.s(12)); textFormat: Text.PlainText }
+    component T: Text { font.family: "monospace"; font.pixelSize: Math.round(Scaler.s(12)); textFormat: Text.PlainText }
 
     // The lead's tool or target changed: "<Tool> <target>" for 2.5 s, at most every 5 s.
     function flash() {

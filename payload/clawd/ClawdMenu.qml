@@ -34,7 +34,7 @@ FocusScope {
         else Quickshell.execDetached(["bash", Caching.serpantinumDir + "/scripts/settings.sh", "open", "addons", "addons_banners"]);
     }
 
-    FontMetrics { id: metrics; font.family: ThemeBackend.fontFamily; font.pixelSize: 14 }
+    FontMetrics { id: metrics; font.family: "monospace"; font.pixelSize: 14 }
     Rectangle {
         // fills inside the glyph border: box-drawing strokes sit mid-cell
         anchors { fill: parent; leftMargin: metrics.averageCharacterWidth / 2; rightMargin: metrics.averageCharacterWidth / 2

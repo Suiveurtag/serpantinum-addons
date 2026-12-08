@@ -589,6 +589,15 @@ if (Christmas.preset && !themeTabRoot.systemPresets.some(p => p.name === "Christ
 
 
 def patch_presets_tab(text):
+    settings_anchor = '        let finalSettings = CommunityPresets.withLocalMachineSettings(CommunityPresets.withInstalledDockApps(settings));\n'
+    text = insert(text, settings_anchor, 'preset visual defaults', '''
+// These are opt-in presentation features; apply only the values carried by this preset.
+const presetSettings = preset.settings || {};
+for (const key of ["addonsV2Christmas", "addonsV2Halloween", "addonsV2ColorMode"]) {
+    if (!Object.prototype.hasOwnProperty.call(presetSettings, key))
+        finalSettings[key] = key === "addonsV2ColorMode" ? "matugen" : false;
+}
+''')
     # Applying the shell's built-in Christmas preset switches the banner on with it.
     # Newer upstream builds queue preset writes. Queue the banner last so the
     # settings stage cannot override it, including when settings are unchanged.

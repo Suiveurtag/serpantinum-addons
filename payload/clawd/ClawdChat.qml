@@ -110,7 +110,7 @@ FocusScope {
     }
     Keys.onEscapePressed: pet.chatOpen = false
 
-    FontMetrics { id: metrics; font.family: ThemeBackend.fontFamily; font.pixelSize: 14 }
+    FontMetrics { id: metrics; font.family: "monospace"; font.pixelSize: 14 }
     Rectangle {
         anchors { fill: parent; leftMargin: metrics.averageCharacterWidth / 2; rightMargin: metrics.averageCharacterWidth / 2
             topMargin: metrics.height / 2; bottomMargin: metrics.height / 2 }

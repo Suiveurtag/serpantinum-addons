@@ -32,11 +32,19 @@ def patch_shell(text):
 
 
 def patch_keybind(text, shell_qml):
-    # Preserve user edits and deletions inside the managed block on reinstall.
     marker = f'-- BEGIN {MARK} keybind'
-    if marker in text: return text
-    if f'"{CHORD}"' in text: raise ValueError(f'Clawd shortcut {CHORD} already in use')
     command = 'quickshell -p ' + shlex.quote(str(shell_qml)) + ' ipc call clawd toggle'
+    if marker in text:
+        # Keep the managed shortcut pointed at the active versioned shell after upgrades.
+        pattern = re.compile(r'(^-- BEGIN ' + re.escape(MARK) + r' keybind\n).*?(^-- END ' + re.escape(MARK) + r' keybind\n)', re.S | re.M)
+        match = pattern.search(text)
+        if not match:
+            raise ValueError('Clawd keybind block changed')
+        block = match.group(0)
+        bind = f'hl.bind("{CHORD}", hl.dsp.exec_cmd(' + json.dumps(command) + '))'
+        updated = re.sub(r'^hl\.bind\("' + re.escape(CHORD) + r'".*$', bind, block, count=1, flags=re.M)
+        return text[:match.start()] + updated + text[match.end():]
+    if f'"{CHORD}"' in text: raise ValueError(f'Clawd shortcut {CHORD} already in use')
     return text.rstrip() + '\n\n' + marker + '\n' + f'hl.bind("{CHORD}", hl.dsp.exec_cmd(' + json.dumps(command) + '))\n' + f'-- END {MARK} keybind\n'
 
 

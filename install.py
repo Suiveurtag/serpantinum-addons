@@ -79,8 +79,8 @@ def configure_paths():
 
 
 def shell_qml():
-    """The Shell.qml that keybinds call: always the installed one, even while patches are staged in a copy."""
-    return (LIVE_QS or QS)/'Shell.qml'
+    """Return the canonical installed Shell.qml path required by Quickshell IPC."""
+    return ((LIVE_QS or QS)/'Shell.qml').resolve()
 
 
 configure_paths()
@@ -1862,10 +1862,17 @@ def patch_zoom_keybind(text):
 
 def patch_draw_keybind(text):
     marker = '-- BEGIN serpantinum-addons-v2 desktop draw'
-    if marker in text: return text
-    if '"SUPER + SHIFT + D"' in text: raise InstallError('Desktop drawing shortcut already in use')
     command = 'quickshell -p ' + shlex.quote(str(shell_qml())) + ' ipc call addonDesktopDraw toggle'
-    return text.rstrip() + '\n\n' + marker + '\n' + 'hl.bind("SUPER + SHIFT + D", hl.dsp.exec_cmd(' + json.dumps(command) + '))\n-- END serpantinum-addons-v2 desktop draw\n'
+    bind = 'hl.bind("SUPER + SHIFT + D", hl.dsp.exec_cmd(' + json.dumps(command) + '))'
+    if marker in text:
+        pattern = re.compile(r'(^-- BEGIN serpantinum-addons-v2 desktop draw\n).*?(^-- END serpantinum-addons-v2 desktop draw\n)', re.S | re.M)
+        match = pattern.search(text)
+        if not match: raise InstallError('Desktop drawing keybind block changed')
+        block = match.group(0)
+        updated = re.sub(r'^hl\.bind\("SUPER \+ SHIFT \+ D".*$', bind, block, count=1, flags=re.M)
+        return text[:match.start()] + updated + text[match.end():]
+    if '"SUPER + SHIFT + D"' in text: raise InstallError('Desktop drawing shortcut already in use')
+    return text.rstrip() + '\n\n' + marker + '\n' + bind + '\n-- END serpantinum-addons-v2 desktop draw\n'
 
 
 def remove_retired_release(text):
