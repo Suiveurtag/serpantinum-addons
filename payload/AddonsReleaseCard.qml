@@ -235,7 +235,7 @@ Rectangle {
                         Layout.preferredHeight: card.s(38)
                         buttonText: AddonsUpdater.needsLocalApply ? "Apply local changes"
                             : card.st === "reinstall_needed" ? "Reinstall addons" : "Update addons"
-                        buttonIcon: "󰏓"
+                        buttonIcon: "󰏗"
                         accentColor: ThemeBackend.peach
                         baseColor: ThemeBackend.surface0
                         hoverColor: Qt.alpha(ThemeBackend.peach, 0.15)

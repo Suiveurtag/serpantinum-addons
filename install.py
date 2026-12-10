@@ -725,7 +725,7 @@ LEFT_FACE_UPDATE_COMPONENT = '''    // BEGIN serpantinum-addons-v2 update button
 LEFT_FACE_UPDATE_ITEM = '''        // BEGIN serpantinum-addons-v2 update button
         UpdateButton {
             visible: root.showUpdate && (root.isPreview || root.updateState !== "")
-            glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰇚"
+            glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰏓"
             tone: root.updateShown === "serpantinum" ? ThemeBackend.green : ThemeBackend.peach
             onClicked: if (!root.isPreview) {
                 let dir = (typeof Caching !== "undefined" && Caching.serpantinumDir) ? Caching.serpantinumDir : "";
@@ -743,8 +743,14 @@ LEFT_FACE_UPDATE_ITEM = '''        // BEGIN serpantinum-addons-v2 update button
 
 def patch_left_face(text):
     import re
-    if '// BEGIN serpantinum-addons-v2 update item\n' in text:
-        return text
+    marker = '// BEGIN serpantinum-addons-v2 update item\n'
+    if marker in text:
+        start = text.index(marker)
+        end = text.index('// END serpantinum-addons-v2 update item', start)
+        block = text[start:end]
+        block = block.replace('glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰇚"',
+                              'glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰏓"')
+        return text[:start] + block + text[end:]
     pattern = re.compile(r'(?m)^[ \t]*// BEGIN serpantinum-addons-v2 update button\n.*?^[ \t]*// END serpantinum-addons-v2 update button\n\n?', re.S)
     text = pattern.sub('', text)
     component_anchor = '    AxisFlow {\n'
@@ -768,7 +774,7 @@ def patch_left_face(text):
                     anchors.fill: parent
                     z: 10
                     visible: menuItem.itemId === "update"
-                    glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰇚"
+                    glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰏓"
                     tone: root.updateShown === "serpantinum" ? ThemeBackend.green : ThemeBackend.peach
                     onClicked: if (!root.isPreview) {
                         let dir = (typeof Caching !== "undefined" && Caching.serpantinumDir) ? Caching.serpantinumDir : "";
@@ -982,17 +988,28 @@ def patch_bar_module_registry(text):
 
 def patch_menu_update_item(text):
     """The ordered bar menu (2.5+) only shows ids the registry knows: add "update", first by default."""
-    if 'readonly property var menuItemIds: ' not in text or 'readonly property var menuItemIds: ["update"' in text:
+    if 'readonly property var menuItemIds: ' not in text:
         return text
-    replacements = [
-        ('readonly property var menuItemIds: ["settings"', 'readonly property var menuItemIds: ["update", "settings"'),
-        ('    function menuItemIcon(id) {\n', '    function menuItemIcon(id) {\n        if (id === "update") return "󰚰";\n'),
-        ('        return res.length > 0 ? res : ["settings"];', '        if ((!bs || bs.menuItemsUpdateMigrated !== true) && (!bs || bs.menuShowUpdate !== false) && res.indexOf("update") === -1) res.unshift("update");\n        return res.length > 0 ? res : ["settings"];'),
-    ]
-    for old, new in replacements:
+    if 'readonly property var menuItemIds: ["update"' not in text:
+        old = 'readonly property var menuItemIds: ["settings"'
         if text.count(old) != 1:
             raise InstallError('Bar menu item list changed; the update item cannot be added')
-        text = text.replace(old, new, 1)
+        text = text.replace(old, 'readonly property var menuItemIds: ["update", "settings"', 1)
+    old_icon = 'if (id === "update") return "󰚰";'
+    new_icon = 'if (id === "update") return "󰏓";'
+    if old_icon in text:
+        text = text.replace(old_icon, new_icon, 1)
+    elif new_icon not in text:
+        anchor = '    function menuItemIcon(id) {\n'
+        if text.count(anchor) != 1:
+            raise InstallError('Bar menu icon function changed; the update icon cannot be changed')
+        text = text.replace(anchor, anchor + '        ' + new_icon + '\n', 1)
+    old_migration = '        return res.length > 0 ? res : ["settings"];'
+    migration = '        if ((!bs || bs.menuItemsUpdateMigrated !== true) && (!bs || bs.menuShowUpdate !== false) && res.indexOf("update") === -1) res.unshift("update");\n'
+    if migration not in text:
+        if text.count(old_migration) != 1:
+            raise InstallError('Bar menu settings anchor changed; the update item cannot be migrated')
+        text = text.replace(old_migration, migration + old_migration, 1)
     return text
 
 
