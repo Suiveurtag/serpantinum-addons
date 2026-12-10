@@ -100,6 +100,24 @@ Item {
                 DnsControl { id: dns; Layout.preferredWidth: root.rootObj.s(170); pollEnabled: root.visible }
             }
             SettingsRow {
+                rootObj: root.rootObj; settingId: "addons_wifi_autoconnect"; searchTab: "addons"
+                searchKeywords: "wifi wi-fi network known saved automatic connection reconnect réseau connu connexion automatique"
+                title: "Connect to known Wi-Fi networks automatically"
+                description: "Allow NetworkManager to reconnect to saved Wi-Fi networks."
+                icon: "󰖩"
+                Toggle {
+                    checked: Config.getSetting("addonsV2WifiAutoConnect", true) !== false
+                    accentColor: ThemeBackend.mauve
+                    onToggled: {
+                        Config.setSetting("addonsV2WifiAutoConnect", checked);
+                        wifiAutoConnect.command = ["python3", Caching.qsDir + "/scripts/addons-v2/known_wifi_autoconnect.py", checked ? "enable" : "disable"];
+                        wifiAutoConnect.running = true;
+                        checked = Qt.binding(function() { return Config.getSetting("addonsV2WifiAutoConnect", true) !== false; });
+                    }
+                }
+                Process { id: wifiAutoConnect; running: false }
+            }
+            SettingsRow {
                 rootObj: root.rootObj; settingId: "addons_bar_outlines"; searchTab: "addons"; searchKeywords: "bar outline panel open contour barre panneau animation effects"
                 title: "Animated bar outlines"; description: "Outline the bar button (or its whole group) while its panel is open."; icon: "󱓼"
                 Toggle {

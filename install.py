@@ -2265,6 +2265,7 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
             if target not in OVERWRITES:
                 features.copy(source, target)
         features.copy('DnsControl.qml', 'guide/DnsControl.qml')
+        features.copy('known_wifi_autoconnect.py', 'scripts/addons-v2/known_wifi_autoconnect.py')
         for source, target in release_ui.payloads().items():
             features.copy(source.removeprefix('payload/'), target)
         features.blobs(snowhush_media)
