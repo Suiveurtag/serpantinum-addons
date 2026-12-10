@@ -1,6 +1,32 @@
 {
   "releases": [
     {
+      "version": "2.2.4",
+      "title": "New Clawd dreams",
+      "notes": [
+        {
+          "addon": "Clawd",
+          "text": "New dream \"Silent night\": Santa Clawd delivers presents in a sleigh pulled by rubber ducks"
+        },
+        {
+          "addon": "Clawd",
+          "text": "New dream \"Pirate token\": a Fortnite treasure hunt with a rude awakening"
+        },
+        {
+          "addon": "Network",
+          "text": "Forget a saved Wi-Fi network: hover it and hold the trash button"
+        },
+        {
+          "addon": "All addons",
+          "text": "Works with Serpantinum 2.7.3"
+        },
+        {
+          "addon": "All addons",
+          "text": "Presets no longer keep the previous Christmas, Halloween or colour mode settings"
+        }
+      ]
+    },
+    {
       "version": "2.2.3-2",
       "notes": [
         {
