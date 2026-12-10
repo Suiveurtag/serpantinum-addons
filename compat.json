@@ -1,8 +1,8 @@
 {
   "serpantinum": {
     "policy": "latest",
-    "min": "2.7.2",
-    "tested": "2.7.2"
+    "min": "2.7.3",
+    "tested": "2.7.3"
   },
   "hyprland_min": "0.55",
   "quickshell_min": "0.3.0"
