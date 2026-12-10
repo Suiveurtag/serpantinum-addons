@@ -725,7 +725,7 @@ LEFT_FACE_UPDATE_COMPONENT = '''    // BEGIN serpantinum-addons-v2 update button
 LEFT_FACE_UPDATE_ITEM = '''        // BEGIN serpantinum-addons-v2 update button
         UpdateButton {
             visible: root.showUpdate && (root.isPreview || root.updateState !== "")
-            glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰏓"
+            glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰏗"
             tone: root.updateShown === "serpantinum" ? ThemeBackend.green : ThemeBackend.peach
             onClicked: if (!root.isPreview) {
                 let dir = (typeof Caching !== "undefined" && Caching.serpantinumDir) ? Caching.serpantinumDir : "";
@@ -749,7 +749,7 @@ def patch_left_face(text):
         end = text.index('// END serpantinum-addons-v2 update item', start)
         block = text[start:end]
         block = block.replace('glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰇚"',
-                              'glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰏓"')
+                              'glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰏗"')
         return text[:start] + block + text[end:]
     pattern = re.compile(r'(?m)^[ \t]*// BEGIN serpantinum-addons-v2 update button\n.*?^[ \t]*// END serpantinum-addons-v2 update button\n\n?', re.S)
     text = pattern.sub('', text)
@@ -774,7 +774,7 @@ def patch_left_face(text):
                     anchors.fill: parent
                     z: 10
                     visible: menuItem.itemId === "update"
-                    glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰏓"
+                    glyph: root.updateShown === "serpantinum" ? "󰚰" : "󰏗"
                     tone: root.updateShown === "serpantinum" ? ThemeBackend.green : ThemeBackend.peach
                     onClicked: if (!root.isPreview) {
                         let dir = (typeof Caching !== "undefined" && Caching.serpantinumDir) ? Caching.serpantinumDir : "";
@@ -996,7 +996,7 @@ def patch_menu_update_item(text):
             raise InstallError('Bar menu item list changed; the update item cannot be added')
         text = text.replace(old, 'readonly property var menuItemIds: ["update", "settings"', 1)
     old_icon = 'if (id === "update") return "󰚰";'
-    new_icon = 'if (id === "update") return "󰏓";'
+    new_icon = 'if (id === "update") return "󰏗";'
     if old_icon in text:
         text = text.replace(old_icon, new_icon, 1)
     elif new_icon not in text:
