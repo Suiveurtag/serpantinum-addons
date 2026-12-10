@@ -36,6 +36,7 @@ import verify
 import clawd
 import bar_outline
 import network_feedback
+import network_forget
 import bootintro
 import release_ui
 import seasonal
@@ -2333,6 +2334,7 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
 
     # Bar outlines (Addons → General, off by default).
     run('network-feedback', 'Network connection feedback', lambda: features.edit_all(network_feedback.transformations(QS)), requires=('core',))
+    run('network-forget', 'Forget saved wifi networks', lambda: features.edit_all(network_forget.transformations(QS)), requires=('core',))
     run('bar-outline', 'Animated bar outlines', lambda: features.edit_all(bar_outline.transformations(QS)), requires=('core',))
     for path, transform in snowhush.transformations(QS).items():
         run(hook_name('snow-hush', path), f'Snow on {path.name}', lambda path=path, transform=transform: edit(path, transform), requires=('snow-hush',))

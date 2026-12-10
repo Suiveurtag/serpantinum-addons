@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Network panel: forget a saved Wi-Fi network. Hover a saved network and hold the trash button, or hold "Forget" in the bottom left corner for the connected one.
 - Clawd: a new dream, "Silent night". Santa Clawd lights a Christmas tree, delivers presents in a sleigh pulled by rubber ducks, crosses the moon, and finds one last present with his name on it.
 - Clawd: a new dream, "Pirate token". He hunts the Fortnite Pirate Shop token with Plundarrgh, then with Sir Oscar the Second, watches motivation TikToks, finds it, runs everywhere, empties the Item Shop and tries new skins, then wakes up and understands it was a dream: he cries (new `cry` strip), then he is sad.
 
