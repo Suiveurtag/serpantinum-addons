@@ -15,6 +15,12 @@ class NetworkForgetTest(unittest.TestCase):
             once = transform(path.read_text())
             self.assertEqual(once, transform(once), path.name)
             self.assertIn(network_forget.MARK, once)
+            if path.name == 'NetworkPopup.qml':
+                self.assertIn('id: connectedForgetButton', once)
+                self.assertIn('width: popupWindowRoot.s(expanded ? 112 : 38)', once)
+                self.assertIn('Behavior on width', once)
+                self.assertIn('Behavior on modeProgress', once)
+                self.assertIn('transformOrigin: Item.BottomLeft', once)
             with self.assertRaises(ValueError):
                 transform('// unrelated\n')
 

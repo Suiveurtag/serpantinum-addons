@@ -557,7 +557,6 @@ def patch_main(text):
 
 
 def patch_network(text):
-    if '// BEGIN ' + MARK + ' dns' in text: return text
     import re
     anchors = list(re.finditer(r'(?m)^    id: (window|popupWindowRoot)\n', text))
     if len(anchors) != 1: raise InstallError('Network root anchor changed')
@@ -565,14 +564,38 @@ def patch_network(text):
     block = '''
     // BEGIN serpantinum-addons-v2 dns
     DnsControl {
+        id: mullvadDnsControl
+        readonly property bool reducedMotion: !!Config.getSetting("general", {}).performance
+        readonly property bool modeVisible: %s.activeMode === "wifi" || %s.activeMode === "eth"
+        readonly property real openingProgress: %s.easeOut(%s.animWin(%s.introState, 0.12, 0.28))
+        readonly property real entranceProgress: Math.min(openingProgress, modeProgress)
+        property real modeProgress: modeVisible ? 1.0 : 0.0
         anchors.right: parent.right; anchors.top: parent.top
         anchors.rightMargin: %s.s(18); anchors.topMargin: %s.s(16)
         width: %s.s(160); height: %s.s(32); z: 100
-        visible: %s.activeMode === "wifi" || %s.activeMode === "eth"
-        pollEnabled: %s.visible && visible
+        visible: %s.visible && (modeVisible || modeProgress > 0.001)
+        pollEnabled: %s.visible && modeVisible
+        opacity: %s.exitOpacity * entranceProgress
+        scale: reducedMotion ? 1.0 : 0.96 + 0.04 * entranceProgress
+        transformOrigin: Item.TopRight
+
+        Behavior on modeProgress {
+            enabled: !mullvadDnsControl.reducedMotion && %s.introState >= 1.0
+            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        }
     }
     // END serpantinum-addons-v2 dns
-''' % (root_id, root_id, root_id, root_id, root_id, root_id, root_id)
+''' % (root_id, root_id, root_id, root_id, root_id, root_id, root_id, root_id, root_id, root_id, root_id, root_id, root_id)
+    marker = '// BEGIN ' + MARK + ' dns'
+    if marker in text:
+        if 'pollEnabled: ' + root_id + '.visible && modeVisible' in text:
+            return text
+        if text.count(marker) != 1 or text.count('// END ' + MARK + ' dns') != 1:
+            raise InstallError('Network DNS marker changed')
+        start = text.rfind('\n', 0, text.index(marker)) + 1
+        stop = text.index('// END ' + MARK + ' dns', start)
+        stop = text.index('\n', stop) + 1
+        return text[:start] + block.lstrip('\n') + text[stop:]
     anchor = anchors[0].group(0)
     return text.replace(anchor, anchor + block, 1)
 

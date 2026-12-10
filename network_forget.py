@@ -21,6 +21,29 @@ def _block(indent, body):
     return f'{indent}// BEGIN {MARK}\n{body}{indent}// END {MARK}\n'
 
 
+def _replace_marked_block(text, needle, replacement, label):
+    begin = f'// BEGIN {MARK}\n'
+    end = f'// END {MARK}\n'
+    matches = []
+    offset = 0
+    while True:
+        marker = text.find(begin, offset)
+        if marker < 0:
+            break
+        start = text.rfind('\n', 0, marker) + 1
+        stop = text.find(end, marker)
+        if stop < 0:
+            raise ValueError(f'{label} end marker missing')
+        stop += len(end)
+        if needle in text[start:stop]:
+            matches.append((start, stop))
+        offset = stop
+    if len(matches) != 1:
+        raise ValueError(f'{label} marker changed')
+    start, stop = matches[0]
+    return text[:start] + replacement + text[stop:]
+
+
 FUNCTION = _block('    ', '''    function forgetWifi(ssid) {
         if (!popupWindowRoot.wifiDevice || !popupWindowRoot.wifiDevice.networks) return;
         let nets = popupWindowRoot.wifiDevice.networks.values;
@@ -39,15 +62,25 @@ FUNCTION = _block('    ', '''    function forgetWifi(ssid) {
 ''')
 
 CORNER = _block(' ' * 12, '''            FillButton {
+                id: connectedForgetButton
                 z: 101
-                visible: popupWindowRoot.activeMode === "wifi" && popupWindowRoot.currentPower && !!popupWindowRoot.wifiConnected
+                readonly property bool reducedMotion: !!Config.getSetting("general", {}).performance
+                readonly property bool modeVisible: popupWindowRoot.activeMode === "wifi" && popupWindowRoot.currentPower && !!popupWindowRoot.wifiConnected
+                readonly property bool expanded: modeVisible && isHoveredOrHighlighted
+                readonly property real openingProgress: popupWindowRoot.easeOut(popupWindowRoot.animWin(popupWindowRoot.introState, 0.18, 0.34))
+                readonly property real entranceProgress: Math.min(openingProgress, modeProgress)
+                property real modeProgress: modeVisible ? 1.0 : 0.0
+                visible: popupWindowRoot.visible && (modeVisible || modeProgress > 0.001)
                 anchors.left: parent.left; anchors.bottom: parent.bottom
                 anchors.leftMargin: popupWindowRoot.s(24); anchors.bottomMargin: popupWindowRoot.s(18)
-                width: popupWindowRoot.s(120); height: popupWindowRoot.s(42)
+                width: popupWindowRoot.s(expanded ? 112 : 38); height: popupWindowRoot.s(38)
+                opacity: entranceProgress
+                scale: reducedMotion ? 1.0 : 0.96 + 0.04 * entranceProgress
+                transformOrigin: Item.BottomLeft
                 cornerRadius: ThemeBackend.borderRadius
                 fillDuration: 600
-                horizontalPadding: popupWindowRoot.s(12)
-                buttonText: I18n.t("network.actions.forget", "Forget")
+                horizontalPadding: expanded ? popupWindowRoot.s(10) : 0
+                buttonText: expanded ? I18n.t("network.actions.forget", "Forget") : ""
                 buttonIcon: "󰆴"
                 textFontSize: popupWindowRoot.s(13)
                 iconFontSize: popupWindowRoot.s(16)
@@ -56,13 +89,25 @@ CORNER = _block(' ' * 12, '''            FillButton {
                 hoverColor: ThemeBackend.surface1
                 textColor: ThemeBackend.red
                 onTriggered: popupWindowRoot.forgetWifi(popupWindowRoot.wifiConnected.ssid)
+
+                Behavior on modeProgress {
+                    enabled: !connectedForgetButton.reducedMotion && popupWindowRoot.introState >= 1.0
+                    NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                }
+
+                Behavior on width {
+                    enabled: !connectedForgetButton.reducedMotion && popupWindowRoot.introState >= 1.0
+                    NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                }
             }
 ''')
 
 
 def patch_popup(text):
     if _marked(text):
-        return text
+        if 'readonly property bool modeVisible: popupWindowRoot.activeMode === "wifi"' in text:
+            return text
+        return _replace_marked_block(text, 'popupWindowRoot.wifiConnected', CORNER, 'Popup forget button')
     anchor = '    function connectDevice(mode, id, macOrSsid, password) {\n'
     text = _swap(text, anchor, FUNCTION + anchor, 'Popup connect function')
     anchor = '            NetworkControls {\n'
