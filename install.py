@@ -1031,6 +1031,43 @@ def patch_widget_registry(text):
                                        WIDGET_REGISTER_OLD, WIDGET_REGISTER_NEW, WIDGET_UNREGISTER_OLD, WIDGET_UNREGISTER_NEW)
 
 
+def patch_widget_loader_layering(text):
+    # Serpantinum 2.7.3 moved widgets into a PanelWindow host but left them
+    # in a Repeater, which only accepts Item delegates. Widgets are windows.
+    if 'id: widgetRepeater' not in text:
+        return text
+    replacements = (
+        ('        Repeater {\n            id: widgetRepeater\n',
+         '        Instantiator {\n            id: widgetRepeater\n'),
+        ('            onItemAdded: hostWindow.queueSync()\n',
+         '            onObjectAdded: hostWindow.queueSync()\n'),
+        ('            onItemRemoved: hostWindow.queueSync()\n',
+         '            onObjectRemoved: hostWindow.queueSync()\n'),
+        ('widgetRepeater.itemAt(i)', 'widgetRepeater.objectAt(i)'),
+        ('            delegate: Widget {\n                z: index\n',
+         '            delegate: Widget {\n'),
+    )
+    for old, new in replacements:
+        if old in text:
+            if text.count(old) != 1:
+                raise InstallError('Widget loader layering anchor changed')
+            text = text.replace(old, new, 1)
+        elif new not in text:
+            raise InstallError('Widget loader layering anchor changed')
+    return text
+
+
+def patch_removed_deferred_stage(text, stages):
+    line = f'    deferredStages: {stages}\n'
+    if line in text:
+        if text.count(line) != 1:
+            raise InstallError('Guide deferred stage anchor changed')
+        return text.replace(line, '', 1)
+    if 'deferredStages:' in text:
+        raise InstallError('Guide deferred stage anchor changed')
+    return text
+
+
 def patch_click_button(text):
     # Bar configuration chips draw their icon with a Text. An icon that starts with "file:" (a module's SVG) is drawn as an Image instead.
     import re
@@ -2231,6 +2268,12 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
         for source, target in release_ui.payloads().items():
             features.copy(source.removeprefix('payload/'), target)
         features.blobs(snowhush_media)
+        if (QS/'widgets/WidgetLoader.qml').is_file():
+            edit(QS/'widgets/WidgetLoader.qml', patch_widget_loader_layering)
+        guide_tab_path = QS/'guide/GuideTab.qml'
+        if guide_tab_path.is_file() and 'property int deferredStages:' not in features.current(guide_tab_path):
+            edit(QS/'guide/IdleTab.qml', lambda text: patch_removed_deferred_stage(text, 6))
+            edit(QS/'guide/bar/BarModulesTab.qml', lambda text: patch_removed_deferred_stage(text, 13))
         for name, declarations in QMLDIRS.items():
             path = QS/name
             if not path.exists():
