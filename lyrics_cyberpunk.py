@@ -3,8 +3,13 @@
 Adds faces/music/MusicFaceLyricsCyberpunk.qml, registers it in the widget registry and lets the
 lyrics settings (lines, alignment) apply to it. Every hook is text-based and idempotent.
 """
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
+
+UNIT = 'serpantinum-lyrics-sync.service'
 
 MARK = 'serpantinum-lyrics-cyberpunk-v2'
 FACE = 'MusicFaceLyricsCyberpunk.qml'
@@ -51,3 +56,31 @@ def transformations(qs):
 
 def resources(payload, qs):
     return [(qs/FACE_DIR/FACE, (payload/FACE).read_bytes())]
+
+
+def service(deploy, home, remove=False):
+    """Install (or remove) the user service that fetches word-timed lyrics for every player (MPRIS).
+    Runs from the repo checkout, like the tokens collector. Never fails the shell install."""
+    if os.environ.get('SERPANTINUM_ADDONS_NO_SERVICES'):
+        return 'lyrics sync service skipped (SERPANTINUM_ADDONS_NO_SERVICES is set)'
+    path = home/'.config/systemd/user'/UNIT
+    script = deploy/'scripts/lyrics/lyric-sync.py'
+    run = lambda *args: subprocess.run(['systemctl', '--user', *args], capture_output=True, text=True, timeout=30)
+    try:
+        if remove:
+            run('disable', '--now', UNIT)
+            path.unlink(missing_ok=True)
+            run('daemon-reload')
+            return 'lyrics sync service removed'
+        text = ('[Unit]\nDescription=Serpantinum Cyberpunk lyrics word sync\nAfter=graphical-session.target\n\n'
+                f'[Service]\nExecStart={sys.executable} {script}\nRestart=on-failure\n\n'
+                '[Install]\nWantedBy=default.target\n')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.exists() or path.read_text() != text:
+            path.write_text(text)
+            run('daemon-reload')
+        run('enable', UNIT)
+        run('restart', UNIT)
+        return 'lyrics sync service ' + run('is-active', UNIT).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as error:
+        return f'lyrics sync service not managed ({error}); run `python3 {script}` yourself'

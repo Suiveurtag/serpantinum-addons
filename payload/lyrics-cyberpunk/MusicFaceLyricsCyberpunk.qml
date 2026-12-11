@@ -41,31 +41,8 @@ Item {
     readonly property real fontScale: Math.pow(Math.max(0.3, effectiveSize), 0.45)
 
     // ── Source de position ──────────────────────────────────────────────
-    // 1) Tidal (tidal-hifi, port de debug 9222) : position réelle de l'élément audio.
-    // 2) Repli : horloge locale calée sur MPRIS (Lyrics.polledPosition).
+    // Horloge locale calée sur MPRIS (Lyrics.polledPosition), tous lecteurs confondus.
     property real lead: 0.7   // secondes d'avance pour compenser la latence d'affichage
-    property bool tidalOk: false
-    property bool tidalPlaying: false
-    property real tidalPos: 0
-
-    Process {
-        id: tidalSource
-        running: root.visible
-        command: ["node", "/home/nofrag/.local/bin/tidal-position.mjs"]
-        stdout: SplitParser {
-            onRead: data => {
-                let p = data.trim().split(" ");
-                if (p.length < 2) {
-                    root.tidalOk = false;
-                    return;
-                }
-                root.tidalPos = parseFloat(p[0]);
-                root.tidalPlaying = p[1] === "1";
-                root.tidalOk = !isNaN(root.tidalPos);
-            }
-        }
-        onExited: root.tidalOk = false
-    }
 
     property real syncBase: 0
     property double syncWall: 0
@@ -83,18 +60,15 @@ Item {
     Timer {
         interval: 16
         repeat: true
-        running: root.visible && !root.tidalOk && Lyrics.player !== null && Lyrics.player.isPlaying
+        running: root.visible && Lyrics.player !== null && Lyrics.player.isPlaying
         onTriggered: root.clockNow = root.syncBase + (Date.now() - root.syncWall) / 1000
     }
 
-    readonly property real livePos: {
-        if (root.tidalOk) return root.tidalPlaying ? root.tidalPos + root.lead : root.tidalPos;
-        return (Lyrics.player && Lyrics.player.isPlaying) ? root.clockNow + root.lead : Lyrics.currentPosition;
-    }
+    readonly property real livePos: (Lyrics.player && Lyrics.player.isPlaying) ? root.clockNow + root.lead : Lyrics.currentPosition
 
-    // ── Alignement local (lyric-sync) : temps mot par mot calés sur le son ──
-    // Fichier produit par le démon après la première lecture complète du titre.
-    readonly property string alignedPath: "/home/nofrag/.cache/lyric-sync/" + Qt.md5(Lyrics.currentTrackKey) + ".json"
+    // ── Mots alignés (lyric-sync) : temps mot par mot, si le démon en a produit ──
+    // Fichier écrit par lyric-sync après la recherche des mots (lrcmux) pour ce titre.
+    readonly property string alignedPath: (Quickshell.env("HOME") || "") + "/.cache/lyric-sync/" + Qt.md5(Lyrics.currentTrackKey) + ".json"
     property var alignedWords: []
     onAlignedPathChanged: alignedWords = []
 
@@ -205,7 +179,20 @@ Item {
         }
         return idx;
     }
-    readonly property bool active: lineIndex >= 0
+    // Fin de chaque ligne : dernier mot aligné, sinon début de la ligne suivante.
+    readonly property var lineEnds: {
+        let ly = Lyrics.lyrics || [];
+        let out = [];
+        for (let i = 0; i < ly.length; i++) {
+            let aw = alignedOk ? alignedLines[i] : null;
+            let e = (aw && aw.length > 0) ? aw[aw.length - 1].end : (ly[i + 1] ? ly[i + 1].time : lineTimes[i] + 4);
+            out.push(Math.max(e, lineTimes[i]));
+        }
+        return out;
+    }
+    // Vrai seulement pendant que la ligne courante est chantée : entre deux lignes, rien ne s'affiche.
+    readonly property bool singing: lineIndex >= 0 && root.livePos <= lineEnds[lineIndex]
+    readonly property bool active: singing
 
     // Tailles variées, cycle sur les mots pour un rendu structuré.
     readonly property var sizeSteps: [1.0, 0.62, 1.45, 0.8, 1.2, 0.66, 1.6, 0.9]
@@ -216,7 +203,7 @@ Item {
         width: root.width * 0.92
         height: root.height * 0.92
         clip: true
-        visible: root.active && !root.hideText
+        visible: root.singing && !root.hideText
 
         Repeater {
             model: root.linesWords
@@ -265,7 +252,7 @@ Item {
 
     Text {
         anchors.centerIn: parent
-        visible: !root.active && !root.hideText
+        visible: !root.hasLines && !root.hideText
         text: {
             if (typeof I18n !== "undefined") {
                 if (!Lyrics.isMediaActive) return I18n.t("music.nothing_playing");

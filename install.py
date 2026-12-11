@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install only v2 addons, preserving upstream files and unrelated v1 work.
 
-Usage: install.py [--without-halloween|--without-christmas|--without-capri|--without-clawd|--without-tokens|--without-calendar|--without-beamer]
+Usage: install.py [--without-halloween|--without-christmas|--without-capri|--without-clawd|--without-tokens|--without-calendar|--without-beamer|--without-lyrics]
                   [--check] [--json] [--force] | --repair | --uninstall [--purge]
 An addon that no longer fits the installed shell is skipped; the others are installed.
 Exit codes: 0 ok (possibly with skipped addons), 2 nothing could be installed, 3 another install is running.
@@ -2871,6 +2871,7 @@ def _install_locked(report, state, options, check, unattended):
     if not result.disabled:
         say(report, tokens.service(DEPLOY, HOME, remove=options['without_tokens']))
         say(report, agenda.service(DEPLOY, HOME, remove=options['without_calendar']))
+        say(report, lyrics_cyberpunk.service(DEPLOY, HOME, remove=options['without_lyrics']))
         say(report, beamer_launcher(options['without_beamer']))
     return report
 
@@ -3223,6 +3224,7 @@ def _uninstall_locked(report, purge, check):
     say(report, repair.service(SOURCE, HOME, remove=True))
     say(report, tokens.service(DEPLOY, HOME, remove=True))
     say(report, agenda.service(DEPLOY, HOME, remove=True))
+    say(report, lyrics_cyberpunk.service(DEPLOY, HOME, remove=True))
     stop_wallpaper_unit(report)
     for leftover in ('scripts', 'install.py', 'payload', 'pristine'):
         if SOURCE == DEPLOY.resolve(): break    # the checkout itself lives at DEPLOY: never delete it
