@@ -21,6 +21,16 @@ class RepairProcessTests(unittest.TestCase):
                 with mock.patch.object(Path, 'read_bytes', return_value=args):
                     self.assertEqual(repair.shell_pid(base / 'current/src/quickshell'), 123)
 
+    def test_options_before_the_shell_path_and_ipc_clients(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            shell = os.fsencode(Path(tmp).resolve() / 'Shell.qml')
+            daemon = b'quickshell\0--log-rules\0a.warning=false\0-p\0' + shell + b'\0'
+            client = b'quickshell\0-p\0' + shell + b'\0ipc\0call\0main\0forceReload\0'
+            for args, expected in ((daemon, 123), (client, None)):
+                with mock.patch.object(repair.subprocess, 'run', return_value=mock.Mock(stdout='123\n')):
+                    with mock.patch.object(Path, 'read_bytes', return_value=args):
+                        self.assertEqual(repair.shell_pid(tmp), expected)
+
 class UpdateTerminalTests(unittest.TestCase):
     def test_password_restart_and_completion(self):
         try:

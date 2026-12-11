@@ -48,7 +48,8 @@ def shell_pid(qs):
     for pid in result.stdout.split():
         try:
             args = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
-            if len(args) == 4 and args[1] == b'-p' and Path(os.fsdecode(args[2])).resolve() == target:
+            # The command line ends with `-p <Shell.qml>`, whatever options come before it.
+            if args[-3:-2] == [b'-p'] and Path(os.fsdecode(args[-2])).resolve() == target:
                 return int(pid)
         except (OSError, ValueError):
             continue
