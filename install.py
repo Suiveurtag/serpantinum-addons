@@ -539,8 +539,12 @@ def patch_idle_tab(text):
 
 
 def patch_main(text):
-    if '// BEGIN serpantinum-addons-v2 drag area' in text: return text
-    start = text.index('        DragHandler {\n            id: windowDragHandler')
+    marker = '// BEGIN serpantinum-addons-v2 drag area'
+    end_marker = '// END serpantinum-addons-v2 drag area'
+    if marker in text:
+        start = text.index('        DragHandler {\n            id: windowDragHandler', text.index(marker))
+    else:
+        start = text.index('        DragHandler {\n            id: windowDragHandler')
     depth = 0
     for stop in range(start, len(text)):
         if text[stop] == '{': depth += 1
@@ -548,12 +552,11 @@ def patch_main(text):
             depth -= 1
             if depth == 0: break
     handler = text[start:stop + 1].replace('            acceptedButtons: Qt.LeftButton', '            acceptedButtons: Qt.LeftButton\n            grabPermissions: PointerHandler.CanTakeOverFromHandlersOfSameType | PointerHandler.ApprovesTakeOverByAnything')
-    wrapper = '''        // BEGIN serpantinum-addons-v2 drag area
-        Item {
-            width: masterWindow.currentActive === "guide" ? Scaler.s(260) : parent.width
-            height: masterWindow.currentActive === "guide" ? Scaler.s(60) : parent.height
-''' + handler + '\n        }\n        // END serpantinum-addons-v2 drag area'
-    return text[:start] + wrapper + text[stop+1:]
+    if marker in text:
+        block_start = text.rfind('        // BEGIN serpantinum-addons-v2 drag area', 0, start)
+        block_end = text.index(end_marker, stop) + len(end_marker)
+        return text[:block_start] + handler + text[block_end:]
+    return text[:start] + handler + text[stop+1:]
 
 
 def patch_network(text):
@@ -1834,9 +1837,14 @@ end
 
 def patch_keybinds(text):
     marker = '-- BEGIN serpantinum-addons-v2 color picker'
-    command = 'quickshell -p ' + shlex.quote(str(shell_qml())) + ' ipc call addonColorPicker toggle'
+    command = 'serpantinum ipc call addonColorPicker toggle'
     if marker in text:
-        return text.replace('quickshell ipc call addonColorPicker toggle', command)
+        start = text.index(marker)
+        end = text.index('-- END serpantinum-addons-v2 color picker', start)
+        block = text[start:end]
+        block = re.sub(r'hl\.bind\("SUPER \+ SHIFT \+ C", hl\.dsp\.exec_cmd\(".*?"\), \{ locked = true \}\)',
+                       'hl.bind("SUPER + SHIFT + C", hl.dsp.exec_cmd("' + command + '"), { locked = true })', block)
+        return text[:start] + block + text[end:]
     if '"SUPER + SHIFT + C"' in text: raise InstallError('Color picker shortcut already in use')
     addition = '''\n-- BEGIN serpantinum-addons-v2 color picker
 hl.bind("SUPER + SHIFT + C", hl.dsp.exec_cmd("''' + command + '''"), { locked = true })
