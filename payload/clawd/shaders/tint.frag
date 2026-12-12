@@ -3,7 +3,9 @@
 // (ClawdOverlay.qml): everything else (eyes, props, hearts, blanket...) passes through untouched, so it works on every
 // animation without a recoloured copy. Mode 0 flat colour; 1 white glint sweeping across; 2 Claude Code's light colours
 // flowing through him; 3 electric: crackling white, a bolt sweeping through him, flashes; 4 gold with sparkles; 5 space: a
-// violet-blue nebula with parallax stars and a shooting star. What floats around him is aura.frag.
+// violet-blue nebula with parallax stars and a shooting star; 6 infinity (Codex "persistent"): a galaxy turning forever in
+// him, two comets chasing each other along an endless figure eight (a lemniscate) and a flash each time they cross.
+// What floats around him is aura.frag.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {
@@ -35,6 +37,23 @@ float vnoise(vec2 p) {
     vec2 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// the infinity palette: cyan, violet, pink, pale gold, looping
+vec3 ctone(float i) {
+    if (i < 0.5) return vec3(0.48, 0.94, 1.0);
+    if (i < 1.5) return vec3(0.71, 0.55, 1.0);
+    if (i < 2.5) return vec3(1.0, 0.54, 0.85);
+    return vec3(1.0, 0.89, 0.60);
+}
+vec3 cosmic(float k) {
+    k = fract(k) * 4.0;
+    float i = floor(k);
+    return mix(ctone(i), ctone(mod(i + 1.0, 4.0)), smoothstep(0.0, 1.0, fract(k)));
+}
+// the lemniscate of Bernoulli, x in [-1, 1], y in [-0.36, 0.36]: it crosses itself at t = pi/2 and 3pi/2
+vec2 lemniscate(float t) {
+    float s = sin(t);
+    return vec2(cos(t), s * cos(t)) / (1.0 + s * s);
 }
 vec3 rainbow(float k) {
     k = fract(k) * 6.0;
@@ -72,7 +91,7 @@ void main() {
             float band = abs((cell.x + cell.y * 0.8) / (uGrid.x * 1.8) - sweep * 1.8 + 0.3);
             c = mix(c * (0.86 + 0.14 * sin(uTime * 3.0 + cell.x * 0.6)), vec3(1.0, 0.96, 0.78), smoothstep(0.1, 0.0, band) * 0.8);
             c = mix(c, vec3(1.0), step(0.955, hash(cell + floor(uTime * 12.0))));
-        } else if (uMode > 4.5) {
+        } else if (uMode > 4.5 && uMode < 5.5) {
             vec2 uv = (cell + 0.5) / uGrid;
             // the nebula: two slow layers of noise, posterised so it stays pixel art
             float n1 = vnoise(cell * 0.23 + vec2(uTime * 0.35, uTime * 0.12));
@@ -95,6 +114,44 @@ void main() {
                 vec2 t = head - cell;
                 if (t.x >= 0.0 && t.x < 6.0 && abs(t.y - t.x * 0.45) < 0.55) c = mix(vec3(0.62, 0.72, 1.0), vec3(1.0), 1.0 - t.x / 6.0);
             }
+        } else if (uMode > 5.5) {
+            vec2 ctr = uGrid * 0.5;
+            vec2 p = cell + 0.5 - ctr;
+            float r = length(p / ctr);
+            float ang = atan(p.y, p.x);
+            // a two-armed galaxy that never stops turning, posterised so it stays pixel art
+            float arm = sin(ang * 2.0 - r * 7.0 + uTime * 1.3) * 0.5 + 0.5;
+            float n = vnoise(cell * 0.35 + vec2(uTime * 0.3, uTime * -0.1));
+            float q = floor((arm * 0.6 + n * 0.4) * 4.0) / 4.0;
+            c = mix(vec3(0.04, 0.03, 0.18), vec3(0.20, 0.09, 0.50), q);
+            c += cosmic(ang / 6.2831853 + r * 0.5 - uTime * 0.08) * q * q * 0.55;
+            c = mix(c, vec3(1.0, 0.95, 1.0), pow(max(0.0, 1.0 - r * 2.0), 3.0) * (0.4 + 0.2 * sin(uTime * 2.4)));
+            // dust stars, twinkling
+            float st = step(0.955, hash(cell + floor(uTime * 2.5)));
+            c = mix(c, vec3(0.92, 0.95, 1.0), st * 0.85);
+            // two comets chasing each other forever along a figure eight across his body
+            vec2 scale = vec2(uGrid.x * 0.44, uGrid.y * 1.15);
+            float best = 0.0;
+            vec3 lc = vec3(1.0);
+            float flash = 0.0;
+            for (int k = 0; k < 2; k++) {
+                float fk = float(k);
+                float t0 = uTime * 1.4 + fk * 3.14159265;
+                flash += smoothstep(0.22, 0.0, abs(cos(t0)));
+                for (int j = 0; j < 14; j++) {
+                    float fj = float(j);
+                    vec2 at = ctr + lemniscate(t0 - fj * 0.1) * scale;
+                    float d = length(cell + 0.5 - at);
+                    float w = 1.0 - fj / 14.0;
+                    if (d < (j < 2 ? 1.1 : 0.75) && w > best) {
+                        best = w;
+                        lc = j < 2 ? vec3(1.0) : cosmic(fk * 0.5 + fj * 0.06 - uTime * 0.25);
+                    }
+                }
+            }
+            c = mix(c, lc, best);
+            // where the two loops cross, a flash each time a comet goes through
+            c = mix(c, vec3(1.0), min(1.0, flash) * smoothstep(3.0, 0.0, length(p)) * 0.8);
         }
     }
     fragColor = vec4(c * s.a, s.a) * qt_Opacity;

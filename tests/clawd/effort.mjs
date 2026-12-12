@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { style, textColor, sparks, RAINBOW } from '../../payload/clawd/js/effort.mjs';
+import { style, textColor, sparks, RAINBOW, INFINITY } from '../../payload/clawd/js/effort.mjs';
 
 // Claude: the surge helpers' colours
 assert.deepEqual(style('claude', 'low', 0), { mode: 0, color: '#FFC107' });
@@ -21,6 +21,10 @@ assert.equal(style('codex', 'high', 0).color, '#0093FF');
 assert.equal(style('codex', 'xhigh', 0).color, '#FF6363');
 assert.equal(style('codex', 'max', 0).mode, 4);
 assert.equal(style('codex', 'ultra', 0).mode, 5);
+assert.deepEqual(style('codex', 'persistent', 0), { mode: 6, color: '#B48CFF' });
+assert.equal(style('codex', 'PERSISTENT', 0).mode, 6);
+assert.equal(style('codex', 'persist', 0).mode, 6);
+assert.equal(style('claude', 'persistent', 0), null);   // Codex only
 assert.equal(style('codex', 'medium', 4).color, '#ACFFD8');   // sub-agents only matter for Claude
 // unknown: nothing
 assert.equal(style('claude', '', 0), null);
@@ -36,10 +40,12 @@ assert.equal(textColor(style('claude', 'max', 0), 0), RAINBOW[0]);
 assert.equal(textColor(style('claude', 'max', 0), 7), RAINBOW[1]);
 assert.notEqual(textColor(style('codex', 'max', 0), 0), textColor(style('codex', 'max', 0), 1));
 assert.notEqual(textColor(style('codex', 'ultra', 0), 0), textColor(style('codex', 'ultra', 0), 1));
+for (let i = 0; i < 8; i++) assert.equal(textColor(style('codex', 'persistent', 0), i), INFINITY[i % INFINITY.length]);
 // particles
 assert.equal(sparks(style('claude', 'high', 0)), false);
 assert.equal(sparks(style('claude', 'xhigh', 0)), false);
 assert.equal(sparks(style('claude', 'ultracode', 0)), true);
 assert.equal(sparks(style('codex', 'max', 0)), true);
+assert.equal(sparks(style('codex', 'persistent', 0)), true);
 assert.equal(sparks(null), false);
 console.log('CLAWD_EFFORT_PASS');

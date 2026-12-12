@@ -230,7 +230,7 @@ Pixel companion for Claude Code, Codex, OpenCode and Hermes: a flat orange (`#D9
 | Others (MCP…) | keyboard / fast typing / juggling / coffee / gears / stacking crates |
 
 - Events from a sub-agent do not replace the main thread's tool; after 5 s of calm on the main thread, he plays the sub-agent's tool.
-- Typing speed depends on effort: low ×0.75, medium ×1, high ×1.25, xhigh and max ×1.5.
+- Typing speed depends on effort: low ×0.75, medium ×1, high ×1.25, xhigh, max and persistent ×1.5.
 - Very full context (≥ 80 %) or 5 h limit ≥ 90 %: sometimes a `sweat` pause.
 
 **Effort colours** (`colours` switch, shader recolouring of the body pixels only)
@@ -243,7 +243,7 @@ Pixel companion for Claude Code, Codex, OpenCode and Hermes: a flat orange (`#D9
 | xhigh | violet `#AF87FF` + white glint | extra high | red `#FF6363` |
 | max | Claude Code colours scrolling | max | gold, glints, golden dust |
 | ultracode | sky blue `#9BF6FF`, lightning | ultra | nebula and shooting stars |
-| 2 sub-agents or more | "fake ultracode" in `#EB83FF` | | |
+| 2 sub-agents or more | "fake ultracode" in `#EB83FF` | persistent | infinity: galaxy, ∞ halo, endless comets |
 
 The effort settings are per level and per agent, in the **effort** line of the card. Each level name is drawn letter by letter, cycling through its colours like a terminal.
 

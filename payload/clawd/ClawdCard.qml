@@ -388,7 +388,8 @@ Rectangle {
                             { key: "high", name: "High", palette: ["#0093FF"] },
                             { key: "xhigh", name: "Extra High", palette: ["#FF6363", "#FFFFFF"], sweep: true },
                             { key: "max", name: "Max", palette: ["#FFD34D", "#FFF2B8"] },
-                            { key: "ultra", name: "Ultra", palette: ["#9B7BFF", "#6FB6FF"] }
+                            { key: "ultra", name: "Ultra", palette: ["#9B7BFF", "#6FB6FF"] },
+                            { key: "persistent", name: "Persistent ∞", palette: ["#7AF0FF", "#B48CFF", "#FF8AD8", "#FFE29A"] }
                         ]
                         Row {
                             required property var modelData

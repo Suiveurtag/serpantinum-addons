@@ -162,14 +162,15 @@ PanelWindow {
         }
     }
 
-    // The effort clock (seconds) and the sparks around him for the electric, gold and space looks.
+    // The effort clock (seconds) and the sparks around him for the electric, gold, space and infinity looks.
     property real tintTime: 0
     FrameAnimation { running: !!Clawd.effortStyle && Clawd.effortStyle.mode > 0 && !Clawd.lowMotion && viewport.visible; onTriggered: overlay.tintTime = (Date.now() / 1000) % 4096 }
-    // What floats around him at the top efforts (electric, gold, space): shaders/aura.frag over his sprite grown by a margin.
+    // What floats around him at the top efforts (electric, gold, space, infinity): shaders/aura.frag over his sprite grown by
+    // a margin, wider for infinity (its halo floats over his head, its signs rise at his sides).
     ShaderEffect {
         id: aura
         readonly property real ps: body.pixelScale
-        readonly property int pad: 4
+        readonly property int pad: Clawd.effortStyle && Clawd.effortStyle.mode === 6 ? 8 : 4
         visible: viewport.visible && !Clawd.lowMotion && !!Clawd.effortStyle && Clawd.effortSparks()
         x: frameBox.x - pad * ps; y: frameBox.y - pad * ps
         width: frameBox.width + 2 * pad * ps; height: frameBox.height + 2 * pad * ps

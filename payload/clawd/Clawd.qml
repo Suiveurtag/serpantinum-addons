@@ -126,7 +126,7 @@ QtObject {
         return "work";
     }
     function effortRate(effort) {
-        const v = ({ low: 0.75, medium: 1, high: 1.25, xhigh: 1.5, max: 1.5 })[effort];
+        const v = ({ low: 0.75, medium: 1, high: 1.25, xhigh: 1.5, max: 1.5, persistent: 1.5 })[effort];
         return typeof v === "number" ? v : 1;
     }
     function roll() { return typeof dice === "number" ? dice : Math.random(); }

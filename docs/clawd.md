@@ -157,7 +157,7 @@ use their plugin lifecycle hooks.
 
 When the lead session is strained (context ≥ 80 % or 5-hour limit ≥ 90 %), each variant switch
 has a 1 in 3 chance to be a `sweat` break instead. The lead's reasoning effort sets his typing
-speed: low ×0.75, medium ×1, high ×1.25, xhigh and max ×1.5.
+speed: low ×0.75, medium ×1, high ×1.25, xhigh, max and persistent ×1.5.
 
 In automatic mode, the active Claude session takes priority; otherwise the most recently active session or sub-agent
 supplies his tool, colour and thought line. An alert beats work beats normal life. A session with no event for 2 minutes
@@ -192,7 +192,7 @@ keeps the flat colour and drops the motion.
 | xhigh | violet `#AF87FF`, white glint sweeping | | extra high | red `#FF6363` |
 | max | the six Claude Code light colours flowing | | max | gold, sweeping glint, four-point glints popping around him, rising gold dust |
 | ultracode | sky blue `#9BF6FF`, crackling white, a bolt sweeping through him, flashes, lightning with forks and sparks around him | | ultra | space: a violet-blue nebula with parallax stars and a shooting star on him, stars and shooting stars around |
-| 2+ sub-agents working | "fake ultracode": the same lightning in `#EB83FF` | | | |
+| 2+ sub-agents working | "fake ultracode": the same lightning in `#EB83FF` | | persistent (past ultra) | infinity: a galaxy turning in him, two comets chasing each other along an endless figure eight across his body with a flash where they cross; around him a glowing ∞ halo over his head, its colours (cyan, violet, pink, pale gold) flowing round it and two comets racing on it, rings of light leaving him, stardust spiralling in, little ∞ signs rising at his sides |
 
 Claude's effort comes from the status line (`effort.level`); Codex's from the `turn_context` lines of its rollout, read by
 `clawd-hook.js` (the effort word only).

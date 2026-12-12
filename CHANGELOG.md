@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Clawd has an infinity look for Codex’s new Persistent effort: a galaxy in his body, endless comets and an ∞ halo over his head.
+
 ## [2.2.5] - 2026-12-12
 
 Needs Serpantinum 2.7.3.

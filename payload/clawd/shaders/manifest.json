@@ -1,7 +1,7 @@
 {
   "aura": {
-    "source_sha256": "4d45bed00e2b73c2a22826be602b2952702df43fa36818f0cf64774ec364826c",
-    "package_sha256": "8b9caae7d0935ad1a4a81073f1aca6adabad15a6d2e9b7991d62fc1a4ba12349"
+    "source_sha256": "71e321b913ed2b57dd7b08584bbfb2d6ca63dedc0f6f5f559695a06b4f3bacc8",
+    "package_sha256": "08ae3136f9de845082357a84ab7488f70bfe5b7dc7b10d2db668dce01f5bbd23"
   },
   "bulge": {
     "source_sha256": "33f3303dd8ac76fea237ef6d9630f39869b538c0918428ec2c9df49c5937aefc",
@@ -52,7 +52,7 @@
     "package_sha256": "da88889f72bf98e2c04381d407035f8ba91473dd7792835b26120e824ddb1c4c"
   },
   "tint": {
-    "source_sha256": "a846a68cbd2b120abb43693c4c96dcf456ff99c8f30a6d45a2e0c7bdd6435434",
-    "package_sha256": "5f0789f1c583e5ffc736e19f18c18d9566f623693641a262726d3889c68e75e6"
+    "source_sha256": "c89a07bdc355fb9dc6e5878c2a4205c87061e63073e9f9272914f0e411819f48",
+    "package_sha256": "6e4e3076796e4fe8a42d320ebd5ad0645fb03b787db1794e59796c85064777a8"
   }
 }
