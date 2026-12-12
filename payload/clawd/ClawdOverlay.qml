@@ -79,6 +79,31 @@ PanelWindow {
         onDoubleClicked: mouse => { if (mouse.button === Qt.LeftButton) overlay.pet.doubleClick(); }
         onCanceled: overlay.pet.release()
     }
+    // The effort shift's show, behind him: a box around him, the whole screen for infinity.
+    ShaderEffect {
+        id: shiftFx
+        readonly property bool big: !!overlay.shift && overlay.shift.super
+        readonly property real cx: frameBox.x + frameBox.width / 2
+        readonly property real cy: frameBox.y + frameBox.height / 2
+        readonly property real radius: Math.max(frameBox.width, frameBox.height) / 2
+        readonly property real half: overlay.shift ? radius * (2.6 + 9.5 * overlay.shift.power * overlay.shift.power) : 0
+        visible: !!overlay.shift && overlay.shiftT >= 0 && frameBox.visible && !overlay.exploding
+        x: big ? 0 : Math.round(cx - half)
+        y: big ? 0 : Math.round(cy - half)
+        width: big ? overlay.width : Math.round(2 * half)
+        height: big ? overlay.height : Math.round(2 * half)
+        property size uSize: Qt.size(width, height)
+        property point uOrigin: Qt.point(cx - x, cy - y)
+        property color uColor: overlay.worn ? overlay.worn.color : "#D97757"
+        property color uFrom: overlay.shiftFrom
+        property real uTime: overlay.shiftT
+        property real uPixel: Clawd.scale
+        property real uSeed: overlay.shiftAt % 997 / 997
+        property real uPower: overlay.shift ? overlay.shift.power : 0
+        property real uSuper: big ? 1 : 0
+        property real uRadius: radius
+        fragmentShader: "shaders/shift.frag.qsb"
+    }
     Item {
         id: viewport
         readonly property int hideL: Math.round(Math.max(0, Math.min(frameBox.width, overlay.pet.cut.l)))
@@ -96,7 +121,44 @@ PanelWindow {
             RotationAnimation { duration: 140; direction: RotationAnimation.Shortest; easing.type: Easing.OutCubic }
         }
         // caught in mid-air (pet.caught): the hand stops him at the top, his body stretches on with the speed he had, then snaps back
-        transform: Scale { id: catchStretch; origin.x: viewport.width / 2; origin.y: 0 }
+        transform: [
+            Scale { id: catchStretch; origin.x: viewport.width / 2; origin.y: 0 },
+            Scale { id: shiftPop; origin.x: viewport.width / 2; origin.y: viewport.height },   // the effort shift's squash and stretch
+            Translate { x: overlay.shiftShake }
+        ]
+        // the effort shift: a squash, a stretch, an elastic settle, all bigger the higher the effort
+        SequentialAnimation {
+            id: shiftPopAnim
+            property real p: 0
+            ParallelAnimation {
+                NumberAnimation { target: shiftPop; property: "yScale"; to: 1 - 0.04 - 0.08 * shiftPopAnim.p; duration: 70; easing.type: Easing.OutQuad }
+                NumberAnimation { target: shiftPop; property: "xScale"; to: 1 + 0.04 + 0.08 * shiftPopAnim.p; duration: 70; easing.type: Easing.OutQuad }
+            }
+            ParallelAnimation {
+                NumberAnimation { target: shiftPop; property: "yScale"; to: 1 + 0.06 + 0.2 * shiftPopAnim.p; duration: 90; easing.type: Easing.OutQuad }
+                NumberAnimation { target: shiftPop; property: "xScale"; to: 1 - 0.04 - 0.1 * shiftPopAnim.p; duration: 90; easing.type: Easing.OutQuad }
+            }
+            ParallelAnimation {
+                NumberAnimation { target: shiftPop; property: "yScale"; to: 1; duration: 300 + 400 * shiftPopAnim.p; easing.type: Easing.OutElastic; easing.amplitude: 1.2; easing.period: 0.3 }
+                NumberAnimation { target: shiftPop; property: "xScale"; to: 1; duration: 300 + 400 * shiftPopAnim.p; easing.type: Easing.OutElastic; easing.amplitude: 1.2; easing.period: 0.3 }
+            }
+        }
+        // infinity: he crouches while he charges (until the detonation at 0.9 s), then is flung tall and wobbles back
+        SequentialAnimation {
+            id: shiftSuperAnim
+            ParallelAnimation {
+                NumberAnimation { target: shiftPop; property: "yScale"; to: 0.78; duration: 900; easing.type: Easing.InQuad }
+                NumberAnimation { target: shiftPop; property: "xScale"; to: 1.18; duration: 900; easing.type: Easing.InQuad }
+            }
+            ParallelAnimation {
+                NumberAnimation { target: shiftPop; property: "yScale"; to: 1.45; duration: 80; easing.type: Easing.OutQuad }
+                NumberAnimation { target: shiftPop; property: "xScale"; to: 0.8; duration: 80; easing.type: Easing.OutQuad }
+            }
+            ParallelAnimation {
+                NumberAnimation { target: shiftPop; property: "yScale"; to: 1; duration: 1100; easing.type: Easing.OutElastic; easing.amplitude: 1.4; easing.period: 0.25 }
+                NumberAnimation { target: shiftPop; property: "xScale"; to: 1; duration: 1100; easing.type: Easing.OutElastic; easing.amplitude: 1.4; easing.period: 0.25 }
+            }
+        }
         SequentialAnimation {
             id: catchPop
             property real power: 0
@@ -139,6 +201,9 @@ PanelWindow {
                 property real uMode: body.tint && !Clawd.lowMotion ? body.tint.mode : 0
                 property real uTime: overlay.tintTime
                 property size uGrid: body.size ? Qt.size(body.size.w, body.size.h) : Qt.size(1, 1)
+                property color uFrom: overlay.shiftFrom
+                property real uShift: overlay.shiftWash
+                property real uPower: overlay.shift ? (overlay.shift.super ? 2 : overlay.shift.power) : 0
                 fragmentShader: "shaders/tint.frag.qsb"
             }
         }
@@ -159,6 +224,52 @@ PanelWindow {
                 mirror: body.mirrored
                 Accessible.ignored: true
             }
+        }
+    }
+
+    // The effort shift: each time he changes into a look, a show around him (shaders/shift.frag) and over him (the wash
+    // in tint.frag, the squash and stretch above), bigger the higher the effort; infinity gets the super show
+    // (js/effort.mjs shift()). Back to his own orange, or the same look again after a pause between two turns, no show.
+    property var shift: null
+    property real shiftAt: 0
+    property real shiftT: -1
+    property color shiftFrom: "#D97757"
+    property var worn: null
+    property var lastWorn: null
+    property real lastWornAt: 0
+    readonly property real shiftWash: shift && shiftT >= 0 ? Math.max(0, Math.min(1, (shiftT - shift.wipeFrom) / (shift.wipeTo - shift.wipeFrom))) : 1
+    // infinity: he trembles harder and harder while charging, a jolt at the blast
+    readonly property real shiftShake: !shift || !shift.super || shiftT < 0 ? 0
+        : shiftT < 0.9 ? Math.round(Math.sin(shiftT * 95) * Clawd.scale * 1.2 * shiftT / 0.9)
+        : Math.round(Math.sin(shiftT * 70) * Clawd.scale * 2 * Math.max(0, 1 - (shiftT - 0.9) / 0.4))
+    function lookChanged() {
+        const st = Clawd.displayedEffortStyle;
+        const prev = worn;
+        const same = (a, b) => !!a && !!b && a.mode === b.mode && String(a.color) === String(b.color);
+        if (same(st, prev) || (!st && !prev)) return;
+        worn = st;
+        const now = Date.now();
+        if (!st) { lastWorn = prev; lastWornAt = now; return; }
+        if (!prev && !Clawd.effortPreview && same(st, lastWorn) && now - lastWornAt < 20000) return;
+        if (Clawd.lowMotion || !viewport.visible) return;
+        const sh = Clawd.effortShift(st);
+        if (!sh) return;
+        shiftFrom = prev ? prev.color : "#D97757";
+        shift = sh;
+        shiftAt = now;
+        shiftT = 0;
+        shiftPopAnim.stop();
+        shiftSuperAnim.stop();
+        if (sh.super) shiftSuperAnim.start();
+        else { shiftPopAnim.p = sh.power; shiftPopAnim.start(); }
+    }
+    Connections { target: Clawd; function onDisplayedEffortStyleChanged() { overlay.lookChanged(); } }
+    FrameAnimation {
+        running: overlay.shiftT >= 0
+        onTriggered: {
+            const t = (Date.now() - overlay.shiftAt) / 1000;
+            if (!overlay.shift || t > overlay.shift.life) { overlay.shiftT = -1; overlay.shift = null; }
+            else overlay.shiftT = t;
         }
     }
 

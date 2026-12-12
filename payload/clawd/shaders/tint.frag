@@ -5,7 +5,9 @@
 // flowing through him; 3 electric: crackling white, a bolt sweeping through him, flashes; 4 gold with sparkles; 5 space: a
 // violet-blue nebula with parallax stars and a shooting star; 6 infinity (Codex "persistent"): a galaxy turning forever in
 // him, two comets chasing each other along an endless figure eight (a lemniscate) and a flash each time they cross.
-// What floats around him is aura.frag.
+// What floats around him is aura.frag. While he changes into a look (shift.frag), the new colour washes over him: a bright
+// front climbing from his feet (bigger the higher the effort), or for infinity a ring opening from his centre after he
+// flickers white while charging.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {
@@ -15,6 +17,9 @@ layout(std140, binding = 0) uniform buf {
     float uMode;
     float uTime;
     vec2 uGrid;      // the sprite's size in its own pixels
+    vec4 uFrom;      // the colour he leaves
+    float uShift;    // the wash of the new look, 0..1; 1 = done
+    float uPower;    // 0..1, 2 = the infinity show
 };
 layout(binding = 1) uniform sampler2D source;
 
@@ -153,6 +158,18 @@ void main() {
             // where the two loops cross, a flash each time a comet goes through
             c = mix(c, vec3(1.0), min(1.0, flash) * smoothstep(3.0, 0.0, length(p)) * 0.8);
         }
+    }
+    if (body && uShift < 1.0) {
+        bool radial = uPower > 1.5;
+        float pos = radial ? length(cell + 0.5 - uGrid * 0.5) : uGrid.y - 1.0 - cell.y;
+        float span = radial ? length(uGrid * 0.5) + 3.0 : uGrid.y + 3.0;
+        float front = uShift * span;
+        float edge = radial ? 2.5 : 1.0 + 2.0 * uPower;
+        if (pos > front) {
+            c = uFrom.rgb;
+            // charging: he flickers white, more and more
+            if (radial) c = mix(c, vec3(1.0), step(0.75, hash(cell + floor(uTime * 20.0))) * 0.8);
+        } else if (pos > front - edge) c = mix(c, vec3(1.0), 0.9);
     }
     fragColor = vec4(c * s.a, s.a) * qt_Opacity;
 }

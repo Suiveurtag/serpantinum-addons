@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { style, textColor, sparks, RAINBOW, INFINITY } from '../../payload/clawd/js/effort.mjs';
+import { style, textColor, sparks, power, shift, RAINBOW, INFINITY } from '../../payload/clawd/js/effort.mjs';
 
 // Claude: the surge helpers' colours
 assert.deepEqual(style('claude', 'low', 0), { mode: 0, color: '#FFC107' });
@@ -48,4 +48,15 @@ assert.equal(sparks(style('claude', 'ultracode', 0)), true);
 assert.equal(sparks(style('codex', 'max', 0)), true);
 assert.equal(sparks(style('codex', 'persistent', 0)), true);
 assert.equal(sparks(null), false);
+// the colour-change show grows with the effort; persistent gets the super show
+const order = [style('claude', 'low', 0), style('claude', 'medium', 0), style('claude', 'high', 0), style('claude', 'xhigh', 0),
+  style('claude', 'max', 0), style('claude', 'medium', 2), style('claude', 'ultracode', 0), style('codex', 'persistent', 0)];
+for (let i = 1; i < order.length; i++) assert.ok(power(order[i]) > power(order[i - 1]), 'power rises at ' + i);
+assert.ok(power(style('codex', 'ultra', 0)) > power(style('codex', 'max', 0)));
+assert.equal(power(null), 0);
+assert.equal(shift(null), null);
+assert.equal(shift(style('claude', 'max', 0)).super, false);
+assert.ok(shift(style('claude', 'max', 0)).life > shift(style('claude', 'low', 0)).life);
+assert.equal(shift(style('codex', 'persistent', 0)).super, true);
+assert.ok(shift(style('codex', 'persistent', 0)).life > shift(style('codex', 'ultra', 0)).life);
 console.log('CLAWD_EFFORT_PASS');

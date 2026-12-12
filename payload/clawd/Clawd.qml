@@ -115,6 +115,7 @@ QtObject {
     function effortLabelColor(style, position, time) { return Effort.labelColor(style, position, time); }
     function effortColor(step) { return Effort.textColor(effortStyle, step); }
     function effortSparks() { return Effort.sparks(effortStyle); }
+    function effortShift(style) { return Effort.shift(style); }
     readonly property bool thinking: thoughts !== "off" && activity === "work" && !!lead
     readonly property int busyCount: sessionChoices.filter(s => s.phase !== "idle").length
 
