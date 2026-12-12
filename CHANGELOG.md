@@ -4,9 +4,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.2.5] - 2026-12-12
+
+Needs Serpantinum 2.7.3.
+
+### Added
+- Adjust Kitty’s background opacity in the theme settings.
+- Preview wallpaper colours on theme cards before applying a colour mode.
+- Turn automatic connections to saved Wi-Fi networks on or off in Addons settings.
+
+### Changed
+- The DNS and Forget controls now animate in the network panel.
+- The bar uses the shell’s package icon for addon updates.
+- The next Google Calendar event animates into view when the calendar opens.
 
 ### Fixed
+- The installer now handles the updated drag area and colour picker shortcuts.
+- The Christmas decorations switch stays on the banner without appearing twice.
 - After a Serpantinum 2.7.3 update, the repair service finds the running shell again and restarts it.
 
 ## [2.2.4] - 2026-12-10

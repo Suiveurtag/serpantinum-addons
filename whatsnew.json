@@ -1,6 +1,32 @@
 {
   "releases": [
     {
+      "version": "2.2.5",
+      "title": "Terminal transparency and theme previews",
+      "notes": [
+        {
+          "addon": "Theme",
+          "text": "Adjust Kitty’s background opacity to show more or less of your wallpaper"
+        },
+        {
+          "addon": "Theme",
+          "text": "Preview wallpaper colours before choosing a colour mode"
+        },
+        {
+          "addon": "Network",
+          "text": "Choose whether to reconnect automatically to saved Wi-Fi networks"
+        },
+        {
+          "addon": "Network",
+          "text": "The DNS and Forget controls now animate"
+        },
+        {
+          "addon": "Google Calendar",
+          "text": "Your next event animates into view when you open the calendar"
+        }
+      ]
+    },
+    {
       "version": "2.2.4",
       "title": "New Clawd dreams",
       "notes": [
