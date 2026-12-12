@@ -74,7 +74,7 @@ DAY_BLOCK = f'''    // BEGIN {MARK} day
 '''
 NEXT_ANCHOR = '                    Item {\n                        id: hourStrip\n'
 NEXT_BLOCK = f'''    // BEGIN {MARK} next
-                    GCalNextChip {{ Layout.alignment: Qt.AlignHCenter; allowed: !window.vertical; accent: window.textAccent; intro: window.introClock }}
+                    GCalNextChip {{ Layout.alignment: Qt.AlignHCenter; allowed: !window.vertical; accent: window.textAccent }}
     // END {MARK} next
 '''
 WRAPPER_ANCHOR = '    onVisibleChanged: if (visible) resetAndPlayIntro()\n}'

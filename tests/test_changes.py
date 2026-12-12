@@ -108,6 +108,7 @@ class ChangeTests(unittest.TestCase):
     def test_palette_editor_hook_is_idempotent(self):
         text = installer.patch_theme_view((installer.QS/'guide/theme/ThemeTab.qml').read_text())
         self.assertEqual(text, installer.patch_theme_view(text))
+        self.assertEqual(text.count('AddonTerminal { tab: themeTabRoot }'), 1)
         self.assertEqual(text.count('AddonPaletteEditor { tab: themeTabRoot }'), 1)
 
     def test_palette_editor_supports_both_theme_layouts(self):
@@ -135,6 +136,8 @@ class ChangeTests(unittest.TestCase):
         self.assertNotIn('options: ["Matugen", "Vibrant", "Vivid"]', text)
         self.assertIn('{name: "Vibrant", isMatugen: true', text)
         self.assertIn('systemPresets = sys.slice()', text)
+        self.assertIn('addonPreviews[m.addonColorMode || "matugen"]', text)
+        self.assertNotIn('return [themeTabRoot.prevMatugenBase', text)
 
     def test_matugen_dedupe_includes_color_mode(self):
         original = (installer.QS/'singletons/theme/Matugen.qml').read_text()

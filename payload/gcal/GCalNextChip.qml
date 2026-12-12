@@ -8,7 +8,7 @@ import "../reusables"
 Item {
     id: root
     property color accent: ThemeBackend.mauve
-    property real intro: 1
+    property real intro: 0
     property bool allowed: true
 
     readonly property var ev: GCal.nextEvent
@@ -29,6 +29,26 @@ Item {
     Behavior on reveal { NumberAnimation { duration: 560; easing.type: Easing.OutBack; easing.overshoot: 1.3 } }
     opacity: Math.min(1, reveal) * intro
     visible: opacity > 0.01
+
+    function playIntro() {
+        if (GCal.reducedMotion) { intro = 1; return; }
+        intro = 0;
+        introAnimation.restart();
+    }
+    NumberAnimation {
+        id: introAnimation
+        target: root
+        property: "intro"
+        from: 0
+        to: 1
+        duration: 700
+        easing.type: Easing.OutExpo
+    }
+    Component.onCompleted: Qt.callLater(root.playIntro)
+    Connections {
+        target: window
+        function onVisibleChanged() { if (window.visible) root.playIntro(); }
+    }
 
     Rectangle {
         id: pill

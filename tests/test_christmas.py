@@ -16,6 +16,14 @@ PAYLOAD = ROOT/'payload/christmas'
 
 
 class ChristmasPatchTests(unittest.TestCase):
+    def test_theme_banner_replaces_both_decoration_rows(self):
+        for suffix in ('', '; scrollView: scrollView'):
+            row = '        ThemeChristmasRow { tab: themeTabRoot' + suffix + ' }\n'
+            patched = christmas.patch_theme_tab(row)
+            self.assertTrue(patched.strip().startswith('//'))
+            self.assertEqual(christmas.patch_theme_tab(patched), patched)
+            self.assertEqual(christmas.remove(patched), row)
+
     def test_every_hook_is_idempotent_and_removable(self):
         for path, transform in christmas.transformations(installer.QS).items():
             if transform is christmas.remove_blocks:

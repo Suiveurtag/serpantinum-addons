@@ -1194,6 +1194,33 @@ def patch_icon_button(text):
 
 
 def patch_theme(text):
+    if 'function getCardBase(m)' in text and 'property var addonPreviews' not in text:
+        start = text.index('    function getCardBase(m)')
+        end = text.index('    function reloadThemes()', start)
+        text = text[:start] + """    property var addonPreviews: ({})
+    FileView {
+        path: Caching.stateDir + "/addons_v2_previews.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: themeTabRoot.addonPreviews = JSON.parse(text())
+    }
+
+    function getCardBase(m) { return getCardColor(m, "base"); }
+    function getCardText(m) { return getCardColor(m, "text"); }
+    function getCardSurface(m) { return getCardColor(m, "surface0"); }
+    function getCardColor(m, key) {
+        const src = m.isMatugen ? themeTabRoot.addonPreviews[m.addonColorMode || "matugen"] : m.colors;
+        return (src && src[key]) ? src[key] : ThemeBackend[key];
+    }
+    function getCardDots(m) {
+        if (m.isMatugen && !themeTabRoot.addonPreviews[m.addonColorMode || "matugen"]) return [];
+        if (!m.isMatugen && !m.colors) return [];
+        return [m.isMatugen ? "base" : "text", "blue", "mauve", "peach", "green", "red"].map(key => getCardColor(m, key));
+    }
+
+""" + text[end:]
+
     import re
     text = re.sub(r'                        // BEGIN serpantinum-addons-v2 theme\n.*?                        // END serpantinum-addons-v2 theme\n', '', text, flags=re.S)
     text = text.replace('themeTabRoot.systemPresets = sys;', 'themeTabRoot.systemPresets = sys.slice();')
@@ -1259,6 +1286,7 @@ def patch_theme_view(text):
     match = matches[0]
     indent = match.group('indent')
     block = (f'{indent}// BEGIN {MARK} palette editor\n'
+             f'{indent}AddonTerminal {{ tab: themeTabRoot }}\n'
              f'{indent}AddonPaletteEditor {{ tab: themeTabRoot }}\n'
              f'{indent}// END {MARK} palette editor\n')
     return text[:match.end()] + block + text[match.end():]
@@ -2082,6 +2110,8 @@ PAYLOAD_FILES = {
     'DnsControl.qml': 'network/DnsControl.qml', 'CalendarPopup.qml': 'calendar/CalendarPopup.qml',
     **{name + '.qml': 'guide/' + name + '.qml' for name in ('AddonCursorSettings', 'AddonCursorPreview', 'AddonCursorRole', 'AddonCursorTestArea')},
     'AddonCaptureSettings.qml': 'screenshot/AddonCaptureSettings.qml',
+    'AddonTerminal.qml': 'guide/theme/AddonTerminal.qml',
+    'terminal.py': 'guide/theme/terminal.py',
     'AddonPaletteEditor.qml': 'guide/theme/AddonPaletteEditor.qml',
     'AddonQuickEdges.qml': 'guide/general/AddonQuickEdges.qml',
     'AddonGlassSurface.qml': 'reusables/AddonGlassSurface.qml',
@@ -2211,14 +2241,22 @@ def declare(declarations):
 
 def calendar_with_keyboard(text):
     for direction, delta in (("Left", "-"), ("Right", "+")):
-        old = (f'    Shortcut {{\n        sequence: "{direction}"\n        enabled: window.visible\n        onActivated: {{\n'
-               f'            if (calHover.hovered) {{\n                window.setMonthOffset(window.targetMonthOffset {delta} 1);\n'
-               f'            }} else {{\n                window.setWeatherView(window.targetWeatherView {delta} 1);\n            }}\n        }}\n    }}')
         replacement = (f'    Shortcut {{\n        sequence: "{direction}"\n        enabled: window.visible\n'
                        f'        onActivated: window.setWeatherView(window.targetWeatherView {delta} 1)\n    }}')
-        if old not in text and replacement not in text:
+        # 2.7.3 moved the calendar hover handler into the loaded body. Accept
+        # both that shape and the older inline HoverHandler used by 2.6.
+        old = None
+        for hovered in ('calHover.hovered', 'bodyLoader.item && bodyLoader.item.calendarHovered'):
+            candidate = (f'    Shortcut {{\n        sequence: "{direction}"\n        enabled: window.visible\n        onActivated: {{\n'
+                         f'            if ({hovered}) {{\n                window.setMonthOffset(window.targetMonthOffset {delta} 1);\n'
+                         f'            }} else {{\n                window.setWeatherView(window.targetWeatherView {delta} 1);\n            }}\n        }}\n    }}')
+            if candidate in text:
+                old = candidate
+                break
+        if old is None and replacement not in text:
             raise InstallError(f'Calendar {direction} shortcut anchor changed')
-        text = text.replace(old, replacement, 1)
+        if old is not None:
+            text = text.replace(old, replacement, 1)
     return text
 
 
@@ -2240,7 +2278,7 @@ SHELL_TOOL_LABELS = {'window-outline': 'Window outline', 'color-picker': 'Color 
 QMLDIRS = {
     'screenshot/qmldir': ['AddonCaptureSettings 1.0 AddonCaptureSettings.qml'],
     'guide/general/qmldir': ['AddonQuickEdges 1.0 AddonQuickEdges.qml'],
-    'guide/theme/qmldir': ['AddonPaletteEditor 1.0 AddonPaletteEditor.qml'],
+    'guide/theme/qmldir': ['AddonTerminal 1.0 AddonTerminal.qml', 'AddonPaletteEditor 1.0 AddonPaletteEditor.qml'],
     'reusables/qmldir': ['AddonGlassSurface 1.0 AddonGlassSurface.qml', 'AddonButtonEffect 1.0 AddonButtonEffect.qml'],
     'guide/qmldir': [c + ' 1.0 ' + c + '.qml' for c in ('AddonCursorSettings', 'AddonCursorPreview', 'AddonCursorRole', 'AddonCursorTestArea')] + ['DnsControl 1.0 DnsControl.qml'],
     'network/qmldir': ['DnsControl 1.0 DnsControl.qml'],

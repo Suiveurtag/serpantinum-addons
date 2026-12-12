@@ -12,8 +12,6 @@ MARK = 'serpantinum-christmas-v2'
 # Effects dropped when the shell gained its own: their files and shell hooks are cleaned from earlier installs.
 RETIRED = ('ChristmasRibbon', 'ChristmasWidget')
 # Single lines of the shell changed in place; remove() puts each original back.
-THEME_ROW = '        ThemeChristmasRow { tab: themeTabRoot }\n'
-THEME_ROW_MOVED = f'        // {MARK} moved to the banner: ThemeChristmasRow {{ tab: themeTabRoot }}\n'
 BEAMS_OFF = f' && !Christmas.network /* {MARK} beams */'
 TYPES = ['singleton Christmas 1.0 christmas/Christmas.qml'] + [f'{name} 1.0 christmas/{name}.qml' for name in
          ('ChristmasSettings', 'ChristmasCard', 'ChristmasHost', 'ChristmasPanel', 'ChristmasTouch', 'ChristmasGarland',
@@ -568,9 +566,8 @@ Loader {
 
 def patch_theme_tab(text):
     # The shell's decorations switch lives on the Christmas banner, with its scenery.
-    if THEME_ROW_MOVED in text or text.count(THEME_ROW) != 1:
-        return text
-    return text.replace(THEME_ROW, THEME_ROW_MOVED, 1)
+    return re.sub(r'(?m)^([ \t]*)(ThemeChristmasRow \{ tab: themeTabRoot(?:; scrollView: scrollView)? \})$',
+                  rf'\1// {MARK} moved to the banner: \2', text)
 
 
 def patch_theme_state(text):
@@ -630,7 +627,7 @@ Christmas.presetApplied();
 def remove(text):
     for old, new in SWAPS:
         text = text.replace(new, old)
-    text = remove_blocks(text).replace(THEME_ROW_MOVED, THEME_ROW).replace(BEAMS_OFF, '')
+    text = remove_blocks(text).replace(f'// {MARK} moved to the banner: ThemeChristmasRow', 'ThemeChristmasRow').replace(BEAMS_OFF, '')
     return re.sub(r'^(?:singleton )?\w+ 1\.0 christmas/\w+\.qml\n', '', text, flags=re.M)
 
 
