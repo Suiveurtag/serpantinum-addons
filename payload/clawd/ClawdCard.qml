@@ -27,6 +27,8 @@ Rectangle {
     // 0: folded down to the header while he is off; 1: every option unfolded
     property real open: Clawd.enabled ? 1 : 0
     readonly property bool folding: open > 0 && open < 1
+    property real effortTime: 0
+    Timer { running: card.animate && Clawd.effortColors; interval: 50; repeat: true; onTriggered: card.effortTime = Date.now() / 1000 }
     property int noiseTick: 0
     Behavior on open { enabled: card.animate; NumberAnimation { duration: Clawd.enabled ? 700 : 560; easing.type: Easing.InOutQuad } }
     property bool summoned: false
@@ -111,6 +113,8 @@ Rectangle {
             Keys.onEscapePressed: { text = field.value; focus = false; }
         }
     }
+    Component.onDestruction: Clawd.effortPreview = null
+
     // A run of terminal text that is a button: inverted on hover, harder inverted while pressed.
     component Key: Item {
         id: key
@@ -379,7 +383,7 @@ Rectangle {
                     T { visible: !card.compact; color: card.dim; text: "  ⎿ tints him by the effort of the working session" }
                 }
                 Line {
-                    // which effort levels tint him, per agent; each name is drawn letter by letter, cycling its palette like a terminal
+                    // Effort labels use the same style as Clawd, rendered as a readable miniature.
                     label: "codex"
                     Repeater {
                         model: [
@@ -400,20 +404,16 @@ Rectangle {
                                 objectName: "clawdEffort_codex_" + modelData.key
                                 readonly property var fx: modelData
                                 readonly property bool on: Config.getSetting("addonsV2ClawdEffort_codex_" + modelData.key, true) !== false
-                                readonly property bool animated: on && fx.palette.length > 1
-                                property int tick: 0
-                                Timer { running: opt.animated && Clawd.effortColors; interval: 140; repeat: true; onTriggered: opt.tick++ }
+                                readonly property var style: Clawd.previewEffortStyle("codex", modelData.key)
                                 implicitWidth: word.width
                                 implicitHeight: word.height
                                 opacity: Clawd.effortColors ? 1 : 0.4
                                 function paint() {
                                     let h = "";
                                     const name = opt.fx.name;
+                                    const time = card.animate ? card.effortTime : 0;
                                     for (let i = 0; i < name.length; i++) {
-                                        let c = card.faint;
-                                        if (opt.on && !opt.animated) c = opt.fx.palette[0];
-                                        else if (opt.on && opt.fx.sweep) c = (opt.tick % (name.length + 2)) === i ? opt.fx.palette[1] : opt.fx.palette[0];
-                                        else if (opt.on) c = opt.fx.palette[(opt.tick + i) % opt.fx.palette.length];
+                                        const c = opt.on ? Clawd.effortLabelColor(opt.style, i / Math.max(1, name.length - 1), time) : card.faint;
                                         h += '<font color="' + c + '">' + (name[i] === " " ? "&nbsp;" : name[i]) + "</font>";
                                     }
                                     return h;
@@ -423,9 +423,18 @@ Rectangle {
                                     textFormat: Text.RichText
                                     font.bold: true
                                     text: opt.paint()
+                                    scale: effortHover.containsMouse && !Clawd.lowMotion ? 1.035 : 1
+                                    y: effortHover.containsMouse && !Clawd.lowMotion ? -1 : 0
+                                    Behavior on scale { enabled: card.animate; NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
+                                    Behavior on y { enabled: card.animate; NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
                                 }
                                 MouseArea {
+                                    id: effortHover
                                     anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onEntered: Clawd.previewEffort("codex", modelData.key)
+                                    onExited: Clawd.effortPreview = null
                                     onClicked: Config.setSetting("addonsV2ClawdEffort_codex_" + modelData.key, !opt.on)
                                 }
                             }
@@ -453,20 +462,16 @@ Rectangle {
                                 objectName: "clawdEffort_claude_" + modelData.key
                                 readonly property var fx: modelData
                                 readonly property bool on: Config.getSetting("addonsV2ClawdEffort_claude_" + modelData.key, true) !== false
-                                readonly property bool animated: on && fx.palette.length > 1
-                                property int tick: 0
-                                Timer { running: opt.animated && Clawd.effortColors; interval: 140; repeat: true; onTriggered: opt.tick++ }
+                                readonly property var style: Clawd.previewEffortStyle("claude", modelData.key)
                                 implicitWidth: word.width
                                 implicitHeight: word.height
                                 opacity: Clawd.effortColors ? 1 : 0.4
                                 function paint() {
                                     let h = "";
                                     const name = opt.fx.name;
+                                    const time = card.animate ? card.effortTime : 0;
                                     for (let i = 0; i < name.length; i++) {
-                                        let c = card.faint;
-                                        if (opt.on && !opt.animated) c = opt.fx.palette[0];
-                                        else if (opt.on && opt.fx.sweep) c = (opt.tick % (name.length + 2)) === i ? opt.fx.palette[1] : opt.fx.palette[0];
-                                        else if (opt.on) c = opt.fx.palette[(opt.tick + i) % opt.fx.palette.length];
+                                        const c = opt.on ? Clawd.effortLabelColor(opt.style, i / Math.max(1, name.length - 1), time) : card.faint;
                                         h += '<font color="' + c + '">' + (name[i] === " " ? "&nbsp;" : name[i]) + "</font>";
                                     }
                                     return h;
@@ -476,9 +481,18 @@ Rectangle {
                                     textFormat: Text.RichText
                                     font.bold: true
                                     text: opt.paint()
+                                    scale: effortHover.containsMouse && !Clawd.lowMotion ? 1.035 : 1
+                                    y: effortHover.containsMouse && !Clawd.lowMotion ? -1 : 0
+                                    Behavior on scale { enabled: card.animate; NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
+                                    Behavior on y { enabled: card.animate; NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
                                 }
                                 MouseArea {
+                                    id: effortHover
                                     anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onEntered: Clawd.previewEffort("claude", modelData.key)
+                                    onExited: Clawd.effortPreview = null
                                     onClicked: Config.setSetting("addonsV2ClawdEffort_claude_" + modelData.key, !opt.on)
                                 }
                             }

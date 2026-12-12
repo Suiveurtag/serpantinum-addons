@@ -106,6 +106,13 @@ QtObject {
     readonly property real effortSpeed: lead ? effortRate(lead.effort) : 1
     // {mode, color} while the lead session works (more than one sub-agent running makes Claude "fake ultracode"), else null.
     readonly property var effortStyle: lead && effortColorEnabled(lead.agent, lead.effort) && activity === "work" ? Effort.style(lead.agent, lead.effort, subList(lead).length) : null
+    property var effortPreview: null
+    readonly property var displayedEffortStyle: effortPreview || effortStyle
+    function previewEffortStyle(agent, level) {
+        return agent === "claude" && level === "ultracode" ? Effort.style(agent, "high", 2) : Effort.style(agent, level === "ultracode_workflow" ? "ultracode" : level, 0);
+    }
+    function previewEffort(agent, level) { effortPreview = previewEffortStyle(agent, level); }
+    function effortLabelColor(style, position, time) { return Effort.labelColor(style, position, time); }
     function effortColor(step) { return Effort.textColor(effortStyle, step); }
     function effortSparks() { return Effort.sparks(effortStyle); }
     readonly property bool thinking: thoughts !== "off" && activity === "work" && !!lead

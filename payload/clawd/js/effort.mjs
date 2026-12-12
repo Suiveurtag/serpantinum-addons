@@ -51,3 +51,31 @@ export function textColor(st, i) {
 
 // Whether the style has particles around him (electric, gold, space, infinity).
 export function sparks(st) { return !!st && st.mode >= 3; }
+
+// A readable, continuous miniature of the body shader for the settings labels.
+export function labelColor(st, x, time) {
+  if (!st) return '#D97757';
+  const t = time || 0;
+  const mix = (a, b, f) => {
+    f = Math.max(0, Math.min(1, f));
+    let out = '#';
+    for (let i = 1; i < 7; i += 2) {
+      const v = Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - f) + parseInt(b.slice(i, i + 2), 16) * f);
+      out += ('0' + v.toString(16)).slice(-2);
+    }
+    return out;
+  };
+  const palette = (colors, phase) => {
+    const p = ((phase % colors.length) + colors.length) % colors.length;
+    const i = Math.floor(p), f = p - i;
+    return mix(colors[i], colors[(i + 1) % colors.length], f * f * (3 - 2 * f));
+  };
+  const band = (speed, width) => Math.max(0, 1 - Math.abs(x - ((t * speed) % 1.6 - 0.3)) / width);
+  if (st.mode === 1) return mix(st.color, '#FFFFFF', band(0.33, 0.18) * 0.9);
+  if (st.mode === 2) return palette(RAINBOW, x * 2 - t * 1.2);
+  if (st.mode === 3) return mix(st.color, '#FFFFFF', Math.pow(band(0.8, 0.12), 2) * 0.85);
+  if (st.mode === 4) return mix(st.color, '#FFF2B8', band(0.4, 0.2) * 0.8);
+  if (st.mode === 5) return palette(['#9B7BFF', '#6FB6FF', '#D6C7FF'], x * 1.5 - t * 0.35);
+  if (st.mode === 6) return palette(INFINITY, x * 2 - t * 0.45);
+  return st.color;
+}

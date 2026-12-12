@@ -131,7 +131,7 @@ PanelWindow {
             running: false
             frame: overlay.pet.frame
             // the effort colour: only his body pixels are recoloured (shaders/tint.frag), so every animation carries it
-            readonly property var tint: Clawd.effortStyle
+            readonly property var tint: Clawd.displayedEffortStyle
             layer.enabled: !!tint
             layer.smooth: false
             layer.effect: ShaderEffect {
@@ -164,18 +164,18 @@ PanelWindow {
 
     // The effort clock (seconds) and the sparks around him for the electric, gold, space and infinity looks.
     property real tintTime: 0
-    FrameAnimation { running: !!Clawd.effortStyle && Clawd.effortStyle.mode > 0 && !Clawd.lowMotion && viewport.visible; onTriggered: overlay.tintTime = (Date.now() / 1000) % 4096 }
+    FrameAnimation { running: !!Clawd.displayedEffortStyle && Clawd.displayedEffortStyle.mode > 0 && !Clawd.lowMotion && viewport.visible; onTriggered: overlay.tintTime = (Date.now() / 1000) % 4096 }
     // What floats around him at the top efforts (electric, gold, space, infinity): shaders/aura.frag over his sprite grown by
     // a margin, wider for infinity (its halo floats over his head, its signs rise at his sides).
     ShaderEffect {
         id: aura
         readonly property real ps: body.pixelScale
-        readonly property int pad: Clawd.effortStyle && Clawd.effortStyle.mode === 6 ? 8 : 4
-        visible: viewport.visible && !Clawd.lowMotion && !!Clawd.effortStyle && Clawd.effortSparks()
+        readonly property int pad: Clawd.displayedEffortStyle && Clawd.displayedEffortStyle.mode === 6 ? 8 : 4
+        visible: viewport.visible && !Clawd.lowMotion && !!Clawd.displayedEffortStyle && !!Clawd.displayedEffortStyle && Clawd.displayedEffortStyle.mode >= 3
         x: frameBox.x - pad * ps; y: frameBox.y - pad * ps
         width: frameBox.width + 2 * pad * ps; height: frameBox.height + 2 * pad * ps
-        property color uColor: Clawd.effortStyle ? Clawd.effortStyle.color : "#ffffff"
-        property real uMode: Clawd.effortStyle ? Clawd.effortStyle.mode : 0
+        property color uColor: Clawd.displayedEffortStyle ? Clawd.displayedEffortStyle.color : "#ffffff"
+        property real uMode: Clawd.displayedEffortStyle ? Clawd.displayedEffortStyle.mode : 0
         property real uTime: overlay.tintTime
         property size uGrid: Qt.size(width / ps, height / ps)
         property vector4d uBody: Qt.vector4d(pad, pad, body.size ? body.size.w : 1, body.size ? body.size.h : 1)
@@ -419,7 +419,7 @@ PanelWindow {
         seed: s ? s.at % 997 / 997 : 0
         power: s ? s.power : 0
         pixel: Clawd.scale
-        color: Clawd.effortStyle ? Clawd.effortStyle.color : "#D97757"
+        color: Clawd.displayedEffortStyle ? Clawd.displayedEffortStyle.color : "#D97757"
     }
 
     // Region tracks only its item's own geometry, never a moving parent's, so mirror the viewport here.
