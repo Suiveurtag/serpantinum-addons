@@ -51,7 +51,7 @@ export function textColor(st, i) {
 
 // The show when he changes into a look (ClawdOverlay.qml, shaders/shift.frag): power 0..1 grows with the effort, life in s,
 // wipeFrom..wipeTo the seconds over which the new colour washes over his body. Infinity (persistent) is the super show:
-// stardust spirals into him while he charges, then the detonation at 0.9 s blows a screen-wide infinity sign out of him.
+// max, ultracode and ultra have their own themed shows (theme = their mode). Stardust spirals into him while he charges, then the detonation at 0.9 s blows a screen-wide infinity sign out of him.
 const RANK = { low: 0.15, medium: 0.3, high: 0.45, xhigh: 0.6, max: 0.75, ultracode: 0.9, ultra: 0.9, persistent: 1 };
 export function power(st) {
   if (!st) return 0;
@@ -63,9 +63,11 @@ export function power(st) {
 }
 export function shift(st) {
   if (!st) return null;
-  if (st.mode === 6) return { power: 1, super: true, life: 3.6, wipeFrom: 0.62, wipeTo: 1.0 };
+  if (st.mode === 6) return { power: 1, super: true, theme: 6, life: 3.6, wipeFrom: 0.62, wipeTo: 1.0 };
   const p = power(st);
-  return { power: p, super: false, life: 0.55 + 1.05 * p, wipeFrom: 0, wipeTo: 0.2 + 0.3 * p };
+  // the themed looks (rainbow, electric, gold, space) add their own show: theme = their mode, a longer life
+  const theme = st.mode >= 2 && st.mode <= 5 ? st.mode : 0;
+  return { power: p, super: false, theme, life: theme ? Math.max(1.7, 0.75 + 1.25 * p) : 0.55 + 1.05 * p, wipeFrom: 0, wipeTo: 0.2 + 0.3 * p };
 }
 
 // Whether the style has particles around him (electric, gold, space, infinity).

@@ -101,6 +101,7 @@ PanelWindow {
         property real uSeed: overlay.shiftAt % 997 / 997
         property real uPower: overlay.shift ? overlay.shift.power : 0
         property real uSuper: big ? 1 : 0
+        property real uTheme: overlay.shift ? overlay.shift.theme : 0
         property real uRadius: radius
         fragmentShader: "shaders/shift.frag.qsb"
     }
