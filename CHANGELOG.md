@@ -6,8 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.6] - 2026-12-13
+
+Needs Serpantinum 2.7.3.
+
 ### Added
-- Clawd has an infinity look for Codex’s new Persistent effort: a galaxy in his body, endless comets and an ∞ halo over his head.
+- Clawd: an infinity look for Codex’s new Persistent effort, with a galaxy in his body, endless comets and an ∞ halo over his head.
+- Clawd: hover an effort level to preview its style.
+- Clawd: changing effort now plays a show that grows with the level, with a themed one for max, ultracode and ultra.
+
+### Fixed
+- The update button and the addons card show again in Settings on Serpantinum 2.7.3.
+
+### Known issues
+- On Serpantinum 2.7.3 the installer skips smooth brightness and its keys, SVG button icons, the Claude mode option of Do Not Disturb, network connection feedback, and some Christmas and Snow Hush decorations.
 
 ## [2.2.5] - 2026-12-12
 

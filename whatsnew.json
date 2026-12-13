@@ -1,6 +1,32 @@
 {
   "releases": [
     {
+      "version": "2.2.6",
+      "title": "Clawd goes all in on effort",
+      "notes": [
+        {
+          "addon": "Clawd",
+          "text": "Changing his effort now plays a show, bigger with each level"
+        },
+        {
+          "addon": "Clawd",
+          "text": "Max, ultracode and ultra each get their own themed show"
+        },
+        {
+          "addon": "Clawd",
+          "text": "Codex’s Persistent effort turns him into a galaxy with an ∞ halo"
+        },
+        {
+          "addon": "Clawd",
+          "text": "Hover an effort level to preview its style"
+        },
+        {
+          "addon": "All addons",
+          "text": "The update button is back in Settings on Serpantinum 2.7.3"
+        }
+      ]
+    },
+    {
       "version": "2.2.5",
       "title": "Terminal transparency and theme previews",
       "notes": [
