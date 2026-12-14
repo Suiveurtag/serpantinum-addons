@@ -82,36 +82,27 @@ Item {
                     PathQuad { x: strand.to.x; y: strand.to.y; controlX: strand.control.x; controlY: strand.control.y }
                 }
             }
-            Repeater {
-                model: strand.bulbs
-                delegate: Item {
-                    id: lamp
-                    required property int index
-                    readonly property real p: (index + 0.5) / Math.max(1, strand.bulbs)
-                    readonly property real q: 1 - p
-                    readonly property real wave: !Christmas.motion ? 1
-                        : web.connected ? Math.pow(0.5 + 0.5 * Math.sin(Christmas.phase * 6 - index * 1.1 + strand.index), 3)
-                        : 0.3 + 0.2 * Math.sin(Christmas.phase * 1.4 + index + strand.index * 2)
-                    readonly property real power: strand.lit > p ? 0.3 + 0.7 * wave : 0
-                    x: q * q * strand.from.x + 2 * q * p * strand.control.x + p * p * strand.to.x
-                    y: q * q * strand.from.y + 2 * q * p * strand.control.y + p * p * strand.to.y + web.unit * 3.5
-                    ChristmasLights {
-                        x: -width / 2
-                        y: -web.unit * 3.5
-                        width: web.unit * 24
-                        height: web.unit * 26
-                        spacing: width
-                        swag: width
-                        sag: 0
-                        wireY: 0
-                        wireColor: "transparent"
-                        bulb: web.unit * 3.5
-                        seed: (index + strand.index) / 4
-                        instant: true
-                        live: false
-                        opacity: lamp.power
-                    }
-                }
+            // the bulbs (shaders/network.frag), drawn in one pass over the strand's bounds
+            ShaderEffect {
+                readonly property real pad: web.unit * 13
+                x: Math.min(strand.from.x, strand.control.x, strand.to.x) - pad
+                y: Math.min(strand.from.y, strand.control.y, strand.to.y) - web.unit * 5
+                width: Math.max(strand.from.x, strand.control.x, strand.to.x) + pad - x
+                height: Math.max(strand.from.y, strand.control.y, strand.to.y) + web.unit * 22 - y
+                visible: strand.bulbs > 0 && strand.lit > 0
+                readonly property size extent: Qt.size(width, height)
+                readonly property point from: Qt.point(strand.from.x - x, strand.from.y - y)
+                readonly property point control: Qt.point(strand.control.x - x, strand.control.y - y)
+                readonly property point to: Qt.point(strand.to.x - x, strand.to.y - y)
+                readonly property real unit: web.unit
+                readonly property real count: strand.bulbs
+                readonly property real lit: strand.lit
+                readonly property real phase: Christmas.phase
+                readonly property real mode: !Christmas.motion ? 0 : web.connected ? 1 : 2
+                readonly property real strandIndex: strand.index
+                readonly property real lights: Christmas.randomLights ? -1 : Christmas.lightsIndex
+                readonly property real glow: 0.55
+                fragmentShader: Qt.resolvedUrl("shaders/network.frag.qsb")
             }
         }
     }

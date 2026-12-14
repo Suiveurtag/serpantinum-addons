@@ -47,6 +47,24 @@ Item {
             color: ThemeBackend.mauve; opacity: 0.55
         }
     }
+    // A banner, built off the critical path. While the tab is on screen the cards are incubated a slice per frame,
+    // top first (the engine runs incubators in order), so Settings opens at once and each card fades in when ready.
+    // Out of sight, when Settings search loads the tab to index it, they are built at once as before.
+    component BannerSlot: Loader {
+        id: slot
+        property string fresh: ""
+        Layout.fillWidth: true
+        Layout.bottomMargin: item ? root.rootObj.s(6) : 0
+        asynchronous: root.visible
+        opacity: status === Loader.Ready ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        // One-time highlight of a banner not seen yet (AddonsWhatsNew.bannerIsNew), over the card.
+        AddonButtonEffect {
+            anchors.fill: parent; z: 1
+            visible: slot.fresh !== ""
+            cornerRadius: ThemeBackend.borderRadius; active: slot.fresh !== "" && AddonsWhatsNew.bannerIsNew(slot.fresh)
+        }
+    }
     Flickable {
         id: addonsViewport
         anchors.fill: parent; anchors.margins: rootObj.s(24); contentWidth: width; contentHeight: settings.implicitHeight; clip: true
@@ -54,26 +72,19 @@ Item {
             id: settings; width: parent.width; spacing: rootObj.s(8)
             BannerDivider { label: "ACTIVE" }
             // BEGIN serpantinum-christmas-v2 option
-            ChristmasSettings { rootObj: root.rootObj; Layout.bottomMargin: rootObj.s(6) }
+            BannerSlot { sourceComponent: Component { ChristmasSettings { rootObj: root.rootObj } } }
             // END serpantinum-christmas-v2 option
-            SnowHushCard { rootObj: root.rootObj; Layout.bottomMargin: rootObj.s(6) }
+            BannerSlot { sourceComponent: Component { SnowHushCard { rootObj: root.rootObj } } }
             // BEGIN serpantinum-clawd-v2 option
-            ClawdSettings { id: clawdBanner; rootObj: root.rootObj; viewport: addonsViewport; Layout.bottomMargin: rootObj.s(6) }
+            BannerSlot { id: clawdSlot; fresh: "clawd"; sourceComponent: Component { ClawdSettings { rootObj: root.rootObj; viewport: addonsViewport; viewportY: clawdSlot.y } } }
             // END serpantinum-clawd-v2 option
             BannerDivider { label: "ARCHIVE" }
             // BEGIN serpantinum-night-v2 option
-            HalloweenCard { id: nightBanner; rootObj: root.rootObj; Layout.bottomMargin: rootObj.s(6) }
+            BannerSlot { fresh: "night"; sourceComponent: Component { HalloweenCard { rootObj: root.rootObj } } }
             // END serpantinum-night-v2 option
             // BEGIN serpantinum-capri-v2 option
-            CapriSettings { id: capriBanner; rootObj: root.rootObj; viewport: addonsViewport; Layout.bottomMargin: rootObj.s(6) }
+            BannerSlot { id: capriSlot; fresh: "capri"; sourceComponent: Component { CapriSettings { rootObj: root.rootObj; viewport: addonsViewport; viewportY: capriSlot.y } } }
             // END serpantinum-capri-v2 option
         }
-        // One-time highlight of the banners not seen yet (AddonsWhatsNew.bannerIsNew). Sits over the cards, outside the layout.
-        AddonButtonEffect { x: clawdBanner.x; y: clawdBanner.y; width: clawdBanner.width; height: clawdBanner.height
-            cornerRadius: ThemeBackend.borderRadius; active: AddonsWhatsNew.bannerIsNew("clawd") }
-        AddonButtonEffect { x: nightBanner.x; y: nightBanner.y; width: nightBanner.width; height: nightBanner.height
-            cornerRadius: ThemeBackend.borderRadius; active: AddonsWhatsNew.bannerIsNew("night") }
-        AddonButtonEffect { x: capriBanner.x; y: capriBanner.y; width: capriBanner.width; height: capriBanner.height
-            cornerRadius: ThemeBackend.borderRadius; active: AddonsWhatsNew.bannerIsNew("capri") }
     }
 }

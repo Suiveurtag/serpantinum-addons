@@ -23,9 +23,7 @@ Item {
     readonly property real span: Math.max(0, stableWidth - 2 * inset)
     function hx(f) { return inset + f * span; }
 
-    readonly property var fairyHooks: [0.0, 0.07, 0.19, 0.31, 0.445, 0.57, 0.69, 0.81, 0.92, 1.0]
-    readonly property var fairySags: [4, 5, 3.5, 6, 4.5, 5.5, 4, 6, 3.5]
-    readonly property real fairyHookY: 1.6
+    // the fairy string's hooks and sags live in shaders/fairy.frag
 
     readonly property var tinselHooks: [0.015, 0.11, 0.235, 0.33, 0.47, 0.585, 0.70, 0.83, 0.985]
     readonly property var tinselSags: [6, 8, 5.5, 9, 7, 6.5, 10, 8]
@@ -229,57 +227,25 @@ Item {
         }
     }
 
-    Canvas {
+    // the fine fairy lights (shaders/fairy.frag): the chase steps on a slow timer, the GPU draws the string
+    ShaderEffect {
         id: fairy
         width: gar.stableWidth
         height: 16 * gar.u
+        visible: width > 0
         property real phase: 0
-        property bool lit: gar.lit
-        property color warm: Qt.tint(Festive.cream, Qt.rgba(Festive.gold.r, Festive.gold.g, Festive.gold.b, 0.35))
+        readonly property real lit: gar.lit ? 1 : 0
+        readonly property size extent: Qt.size(width, height)
+        readonly property real unit: gar.u
+        readonly property real inset: gar.inset
+        readonly property real span: gar.span
+        readonly property color warm: Qt.tint(Festive.cream, Qt.rgba(Festive.gold.r, Festive.gold.g, Festive.gold.b, 0.35))
+        fragmentShader: Qt.resolvedUrl("shaders/fairy.frag.qsb")
         Timer {
             interval: 110
             repeat: true
             running: gar.running
-            onTriggered: { fairy.phase = (fairy.phase + 0.045) % 1; fairy.requestPaint(); }
-        }
-        onLitChanged: requestPaint()
-        onWidthChanged: requestPaint()
-        onPaint: {
-            let ctx = getContext("2d");
-            ctx.reset();
-            if (gar.span <= 0) return;
-            let u = gar.u;
-            let hooks = gar.fairyHooks, sags = gar.fairySags, hy = gar.fairyHookY;
-            ctx.strokeStyle = Qt.rgba(0.72, 0.5, 0.32, 0.55);
-            ctx.lineWidth = Math.max(0.6, 0.45 * u);
-            ctx.beginPath();
-            for (let x = gar.hx(0); x <= gar.hx(1); x += 3 * u) {
-                let p = gar.swag(hooks, sags, hy, x);
-                if (x === gar.hx(0)) ctx.moveTo(x, p.y); else ctx.lineTo(x, p.y);
-            }
-            ctx.stroke();
-            let i = 0;
-            for (let x = gar.hx(0) + 2 * u; x < gar.hx(1); x += 5.2 * u) {
-                let p = gar.swag(hooks, sags, hy, x);
-                let y = p.y + 0.4 * u;
-                if (lit) {
-                    let bri = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(phase * Math.PI * 2 * 3 - i * 0.55 + (i % 7) * 0.9));
-                    ctx.beginPath();
-                    ctx.arc(x, y, 2.3 * u, 0, Math.PI * 2);
-                    ctx.fillStyle = Qt.rgba(warm.r, warm.g, warm.b, 0.22 * bri);
-                    ctx.fill();
-                    ctx.beginPath();
-                    ctx.arc(x, y, 0.75 * u, 0, Math.PI * 2);
-                    ctx.fillStyle = Qt.rgba(1, 0.97, 0.88, 0.35 + 0.65 * bri);
-                    ctx.fill();
-                } else {
-                    ctx.beginPath();
-                    ctx.arc(x, y, 0.65 * u, 0, Math.PI * 2);
-                    ctx.fillStyle = Qt.rgba(0.85, 0.78, 0.66, 0.4);
-                    ctx.fill();
-                }
-                i++;
-            }
+            onTriggered: fairy.phase = (fairy.phase + 0.045) % 1
         }
     }
 

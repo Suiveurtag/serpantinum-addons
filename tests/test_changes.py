@@ -75,7 +75,8 @@ class ChangeTests(unittest.TestCase):
         self.assertNotIn('addonsV2LegacyClock', general)
         self.assertIn('SettingsGroup {', mouse)
         self.assertIn('spacing: rootObj.s(8)', mouse)
-        self.assertIn('Layout.bottomMargin: rootObj.s(6)', banners)
+        self.assertIn('Layout.bottomMargin: item ? root.rootObj.s(6) : 0', banners)
+        self.assertIn('asynchronous: root.visible', banners)
         self.assertIn('opacity: root.noTrackpadDetected ? 0.38 : 1.0', mouse)
         self.assertEqual(mouse.count('settingId: "addons_trackpad_'), 3)
 

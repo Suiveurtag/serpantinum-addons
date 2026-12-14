@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Settings open at once on the Banners tab: the banners are built in the background, top first, and fade in.
+- Lighter Christmas effects: the fireplace flames and sparks, the network panel’s garland bulbs and the banner’s fairy lights are each drawn by one GPU shader.
+
 ## [2.2.6] - 2026-12-13
 
 Needs Serpantinum 2.7.3.

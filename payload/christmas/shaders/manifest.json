@@ -1,4 +1,8 @@
 {
+  "fairy": {
+    "source_sha256": "4fdbd02a5512c127d1707c4c04a7b27eaaf47ab2d7008b6a8e3afe563cbdbe3d",
+    "package_sha256": "2fef164a661ce3d04a9ed33a46f7834ed4617b116525be837130b17d6ad0e6fd"
+  },
   "freeze": {
     "source_sha256": "9ae10361ff87be760f82ab2769a97bae335078d9412b37ba42b09e720779a95b",
     "package_sha256": "3e3687cb0efac165bfe39e97b5cee09c59a232a877d5c9f4897db25a8043dc59"
@@ -7,8 +11,16 @@
     "source_sha256": "de9d5e05f54a0ff9b40a31f9021a16ad675f5fb19989e13557a3e14eb103b2b7",
     "package_sha256": "2b65a7574711cb98e338c2592028f843ad51e1f99352ad4c6d84e2313d7f0b88"
   },
+  "hearth": {
+    "source_sha256": "d21c67558a7aa3c257a52284b6522ef3526936157cc70a0e8f5c6220baca9b45",
+    "package_sha256": "358c18229dcda15bd60f5a521551bf06278de64b3407a5708510db543c9042c3"
+  },
   "lights": {
     "source_sha256": "0b5b85b73c96c1d6011e8d43a0b0689ff0576a3635099e7c53b7162ff8bcfd3c",
     "package_sha256": "95b0c41c05043e810c15cd5001fd4a4f0a18cda81303bc04fee727672118854a"
+  },
+  "network": {
+    "source_sha256": "6add9124e347dc83a4c6cc300639968b582093fcec6c3693f3aff3e459ba4619",
+    "package_sha256": "cd0062cafc64f23b84b81e5fc4ffe0a0794c9df646504ab832c7b5782bac2121"
   }
 }

@@ -11,6 +11,8 @@ ColumnLayout {
     id: root
     required property var rootObj
     property var viewport: null
+    // where the banner sits in the viewport's content (the banner tab builds it inside a slot)
+    property real viewportY: y
     property bool expanded: false
     readonly property alias card: card
     readonly property string language: Config.getSetting("addonsV2CapriLanguage", "auto")
@@ -80,7 +82,7 @@ ColumnLayout {
     CapriCard {
         id: card
         rootObj: root.rootObj; strings: root.t
-        consumerVisible: !root.viewport || (root.viewport.width > 0 && root.viewport.height > 0 && root.y + y + height > root.viewport.contentY && root.y + y < root.viewport.contentY + root.viewport.height)
+        consumerVisible: !root.viewport || (root.viewport.width > 0 && root.viewport.height > 0 && root.viewportY + y + height > root.viewport.contentY && root.viewportY + y < root.viewport.contentY + root.viewport.height)
     }
     SettingsGroup {
         id: preferences

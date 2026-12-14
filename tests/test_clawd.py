@@ -112,7 +112,7 @@ class ClawdPatchTests(unittest.TestCase):
 
     def test_settings_option_is_owned_by_clawd_only(self):
         tab = (ROOT/'payload/AddonsBannersTab.qml').read_text()
-        self.assertIn('ClawdSettings { rootObj: root.rootObj; viewport: addonsViewport; Layout.bottomMargin: rootObj.s(6) }', tab)
+        self.assertIn('ClawdSettings { rootObj: root.rootObj; viewport: addonsViewport; viewportY: clawdSlot.y }', tab)
         self.assertIn('ipc call clawd toggle', (ROOT/'payload/clawd/ClawdSettings.qml').read_text())
         stripped = clawd.remove(tab)
         self.assertNotIn('Clawd', stripped)
