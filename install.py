@@ -2077,6 +2077,17 @@ def patch_beamer_overlay_rule(text):
             + '-- END serpantinum-addons-v2 beamer overlay\n')
 
 
+def patch_fingerprint_indicator(text):
+    """Keep the lockscreen fingerprint affordance visible while PAM initializes."""
+    old = '    visible: !el.ctx || el.ctx.root.fingerprintAvailable\n'
+    new = '    visible: !el.ctx || el.ctx.root.fingerprintEnabled\n'
+    if new in text:
+        return text
+    if text.count(old) != 1:
+        raise InstallError('Lockscreen fingerprint visibility anchor changed')
+    return text.replace(old, new, 1)
+
+
 def remove_inline_settings(text, prefix):
     pattern = rf"(?m)^[ \t]*{re.escape(prefix)} BEGIN serpantinum-addons-v2 inline settings\n.*?^[ \t]*{re.escape(prefix)} END serpantinum-addons-v2 inline settings\n?"
     return re.sub(pattern, "", text, flags=re.S)
@@ -2371,6 +2382,10 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
             if path.name == 'qmldir':
                 edit(path, transform)
     run('core', 'Addon files', core)
+
+    run('lockscreen-fingerprint', 'Reliable lockscreen fingerprint indicator',
+        lambda: edit(QS/'lock/redactor/elements/LockFingerprintElement.qml', patch_fingerprint_indicator),
+        requires=('core',))
 
     run('settings', 'Addons settings tabs', lambda: edit(QS/'guide/GuidePopup.qml', patch_guide), requires=('core',))
     run('settings-labels', 'Addons tab names', lambda: edit(QS/'guide/GuideSidebar.qml', patch_guide_sidebar), requires=('settings',))
