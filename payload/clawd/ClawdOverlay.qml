@@ -103,6 +103,11 @@ PanelWindow {
         property real uSuper: big ? 1 : 0
         property real uTheme: overlay.shift ? overlay.shift.theme : 0
         property real uRadius: radius
+        // the show is drawn on his pixel grid anyway: render one fragment per cell (16x fewer on a 4 px grid, the screen-wide
+        // infinity show above all), then scale the texture up unfiltered
+        layer.enabled: visible
+        layer.smooth: false
+        layer.textureSize: Qt.size(Math.max(1, Math.ceil(width / Math.max(1, Clawd.scale))), Math.max(1, Math.ceil(height / Math.max(1, Clawd.scale))))
         fragmentShader: "shaders/shift.frag.qsb"
     }
     Item {
@@ -270,13 +275,17 @@ PanelWindow {
         onTriggered: {
             const t = (Date.now() - overlay.shiftAt) / 1000;
             if (!overlay.shift || t > overlay.shift.life) { overlay.shiftT = -1; overlay.shift = null; }
-            else overlay.shiftT = t;
+            else if (t - overlay.shiftT >= 0.033 || overlay.shiftT < 0) overlay.shiftT = t;
         }
     }
 
     // The effort clock (seconds) and the sparks around him for the electric, gold, space and infinity looks.
     property real tintTime: 0
-    FrameAnimation { running: !!Clawd.displayedEffortStyle && Clawd.displayedEffortStyle.mode > 0 && !Clawd.lowMotion && viewport.visible; onTriggered: overlay.tintTime = (Date.now() / 1000) % 4096 }
+    FrameAnimation { running: !!Clawd.displayedEffortStyle && Clawd.displayedEffortStyle.mode > 0 && !Clawd.lowMotion && viewport.visible; onTriggered: {
+        // pixel art does not need 60 images a second: the particle looks (mode 3+) are redrawn 30 times a second at most
+        const now = (Date.now() / 1000) % 4096;
+        if (Clawd.displayedEffortStyle.mode < 3 || Math.abs(now - overlay.tintTime) >= 0.033 || now < overlay.tintTime) overlay.tintTime = now;
+    } }
     // What floats around him at the top efforts (electric, gold, space, infinity): shaders/aura.frag over his sprite grown by
     // a margin, wider for infinity (its halo floats over his head, its signs rise at his sides).
     ShaderEffect {
@@ -291,6 +300,10 @@ PanelWindow {
         property real uTime: overlay.tintTime
         property size uGrid: Qt.size(width / ps, height / ps)
         property vector4d uBody: Qt.vector4d(pad, pad, body.size ? body.size.w : 1, body.size ? body.size.h : 1)
+        // drawn once per cell of his pixel grid into a small texture, then scaled up unfiltered: ps * ps times fewer fragments
+        layer.enabled: visible
+        layer.smooth: false
+        layer.textureSize: Qt.size(Math.max(1, Math.round(width / ps)), Math.max(1, Math.round(height / ps)))
         fragmentShader: "shaders/aura.frag.qsb"
     }
 

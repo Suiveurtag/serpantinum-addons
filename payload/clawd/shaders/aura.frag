@@ -211,37 +211,41 @@ vec4 infinity(vec2 cell) {
     // the halo: a figure eight floating over his head, its colours flowing round it, two comets chasing each other on it
     vec2 hctr = vec2(bctr.x, uBody.y - 3.5 + floor(sin(uTime * 1.6) * 0.9 + 0.5));
     vec2 hs = vec2(uBody.z * 0.48, 8.0);
-    float track = 0.0;
-    float tpos = 0.0;
-    for (int j = 0; j < 56; j++) {
-        float t = float(j) / 56.0 * 6.2831853;
-        vec2 at = hctr + lemniscate(t) * hs;
-        if (length(cell + 0.5 - at) < 0.62) { track = 1.0; tpos = t; }
-    }
-    float glowT = 0.0;
-    if (track < 0.5) {
-        for (int j = 0; j < 28; j++) {
-            float t = float(j) / 28.0 * 6.2831853;
+    // the figure eight only reaches this box (lemniscate |y| <= 0.3536): everywhere else skips its ~100 samples
+    vec2 hd = abs(cell + 0.5 - hctr);
+    if (hd.x < hs.x + 2.0 && hd.y < hs.y * 0.3536 + 2.0) {
+        float track = 0.0;
+        float tpos = 0.0;
+        for (int j = 0; j < 56; j++) {
+            float t = float(j) / 56.0 * 6.2831853;
             vec2 at = hctr + lemniscate(t) * hs;
-            if (length(cell + 0.5 - at) < 1.5) glowT = 1.0;
+            if (length(cell + 0.5 - at) < 0.62) { track = 1.0; tpos = t; }
         }
-        if (glowT > 0.5 && !inside) { float a = 0.22; o = over(vec4(cosmic(uTime * 0.15) * a, a), o); }
-    } else {
-        float a = 0.85;
-        o = over(vec4(cosmic(tpos / 6.2831853 - uTime * 0.35) * a, a), o);
-    }
-    float best = 0.0;
-    vec3 lc = vec3(1.0);
-    for (int k = 0; k < 2; k++) {
-        float t0 = uTime * 2.0 + float(k) * 3.14159265;
-        for (int j = 0; j < 12; j++) {
-            float fj = float(j);
-            vec2 at = hctr + lemniscate(t0 - fj * 0.12) * hs;
-            float w = 1.0 - fj / 12.0;
-            if (length(cell + 0.5 - at) < (j < 2 ? 1.05 : 0.7) && w > best) { best = w; lc = j < 2 ? vec3(1.0) : cosmic(float(k) * 0.5 - fj * 0.05); }
+        float glowT = 0.0;
+        if (track < 0.5) {
+            for (int j = 0; j < 28; j++) {
+                float t = float(j) / 28.0 * 6.2831853;
+                vec2 at = hctr + lemniscate(t) * hs;
+                if (length(cell + 0.5 - at) < 1.5) glowT = 1.0;
+            }
+            if (glowT > 0.5 && !inside) { float a = 0.22; o = over(vec4(cosmic(uTime * 0.15) * a, a), o); }
+        } else {
+            float a = 0.85;
+            o = over(vec4(cosmic(tpos / 6.2831853 - uTime * 0.35) * a, a), o);
         }
+        float best = 0.0;
+        vec3 lc = vec3(1.0);
+        for (int k = 0; k < 2; k++) {
+            float t0 = uTime * 2.0 + float(k) * 3.14159265;
+            for (int j = 0; j < 12; j++) {
+                float fj = float(j);
+                vec2 at = hctr + lemniscate(t0 - fj * 0.12) * hs;
+                float w = 1.0 - fj / 12.0;
+                if (length(cell + 0.5 - at) < (j < 2 ? 1.05 : 0.7) && w > best) { best = w; lc = j < 2 ? vec3(1.0) : cosmic(float(k) * 0.5 - fj * 0.05); }
+            }
+        }
+        if (best > 0.0) o = over(vec4(lc * best, best), o);
     }
-    if (best > 0.0) o = over(vec4(lc * best, best), o);
     return o;
 }
 
