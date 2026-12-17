@@ -559,50 +559,6 @@ def patch_main(text):
     return text[:start] + handler + text[stop+1:]
 
 
-def patch_network(text):
-    import re
-    anchors = list(re.finditer(r'(?m)^    id: (window|popupWindowRoot)\n', text))
-    if len(anchors) != 1: raise InstallError('Network root anchor changed')
-    root_id = anchors[0].group(1)
-    block = '''
-    // BEGIN serpantinum-addons-v2 dns
-    DnsControl {
-        id: mullvadDnsControl
-        readonly property bool reducedMotion: !!Config.getSetting("general", {}).performance
-        readonly property bool modeVisible: %s.activeMode === "wifi" || %s.activeMode === "eth"
-        readonly property real openingProgress: %s.easeOut(%s.animWin(%s.introState, 0.12, 0.28))
-        readonly property real entranceProgress: Math.min(openingProgress, modeProgress)
-        property real modeProgress: modeVisible ? 1.0 : 0.0
-        anchors.right: parent.right; anchors.top: parent.top
-        anchors.rightMargin: %s.s(18); anchors.topMargin: %s.s(16)
-        width: %s.s(160); height: %s.s(32); z: 100
-        visible: %s.visible && (modeVisible || modeProgress > 0.001)
-        pollEnabled: %s.visible && modeVisible
-        opacity: %s.exitOpacity * entranceProgress
-        scale: reducedMotion ? 1.0 : 0.96 + 0.04 * entranceProgress
-        transformOrigin: Item.TopRight
-
-        Behavior on modeProgress {
-            enabled: !mullvadDnsControl.reducedMotion && %s.introState >= 1.0
-            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
-        }
-    }
-    // END serpantinum-addons-v2 dns
-''' % (root_id, root_id, root_id, root_id, root_id, root_id, root_id, root_id, root_id, root_id, root_id, root_id, root_id)
-    marker = '// BEGIN ' + MARK + ' dns'
-    if marker in text:
-        if 'pollEnabled: ' + root_id + '.visible && modeVisible' in text:
-            return text
-        if text.count(marker) != 1 or text.count('// END ' + MARK + ' dns') != 1:
-            raise InstallError('Network DNS marker changed')
-        start = text.rfind('\n', 0, text.index(marker)) + 1
-        stop = text.index('// END ' + MARK + ' dns', start)
-        stop = text.index('\n', stop) + 1
-        return text[:start] + block.lstrip('\n') + text[stop:]
-    anchor = anchors[0].group(0)
-    return text.replace(anchor, anchor + block, 1)
-
-
 def patch_weather_face(text):
     import re
     marker = '// BEGIN serpantinum-addons-v2 weather city obfuscation'
@@ -2118,7 +2074,7 @@ PAYLOAD_FILES = {
     'AddonDesktopZoom.qml': 'AddonDesktopZoom.qml', 'AddonMouseSpotlight.qml': 'AddonMouseSpotlight.qml', 'AddonColorPicker.qml': 'AddonColorPicker.qml',
     'AddonsTab.qml': 'guide/AddonsTab.qml', 'AddonsMouseTab.qml': 'guide/AddonsMouseTab.qml', 'AddonsBannersTab.qml': 'guide/AddonsBannersTab.qml',
     'AddonMonitorsTab.qml': 'guide/AddonMonitorsTab.qml', 'AddonKeybindsTab.qml': 'guide/AddonKeybindsTab.qml', 'AddonStartupTab.qml': 'guide/AddonStartupTab.qml',
-    'DnsControl.qml': 'network/DnsControl.qml', 'CalendarPopup.qml': 'calendar/CalendarPopup.qml',
+    'CalendarPopup.qml': 'calendar/CalendarPopup.qml',
     **{name + '.qml': 'guide/' + name + '.qml' for name in ('AddonCursorSettings', 'AddonCursorPreview', 'AddonCursorRole', 'AddonCursorTestArea')},
     'AddonCaptureSettings.qml': 'screenshot/AddonCaptureSettings.qml',
     'AddonTerminal.qml': 'guide/theme/AddonTerminal.qml',
@@ -2250,6 +2206,11 @@ def declare(declarations):
     return patch
 
 
+def remove_dns_declarations(text):
+    """Remove the QML type registration left by the retired Mullvad DNS control."""
+    return re.sub(r'(?m)^DnsControl 1\.0 DnsControl\.qml\n?', '', text)
+
+
 def calendar_with_keyboard(text):
     for direction, delta in (("Left", "-"), ("Right", "+")):
         replacement = (f'    Shortcut {{\n        sequence: "{direction}"\n        enabled: window.visible\n'
@@ -2291,8 +2252,7 @@ QMLDIRS = {
     'guide/general/qmldir': ['AddonQuickEdges 1.0 AddonQuickEdges.qml'],
     'guide/theme/qmldir': ['AddonTerminal 1.0 AddonTerminal.qml', 'AddonPaletteEditor 1.0 AddonPaletteEditor.qml'],
     'reusables/qmldir': ['AddonGlassSurface 1.0 AddonGlassSurface.qml', 'AddonButtonEffect 1.0 AddonButtonEffect.qml'],
-    'guide/qmldir': [c + ' 1.0 ' + c + '.qml' for c in ('AddonCursorSettings', 'AddonCursorPreview', 'AddonCursorRole', 'AddonCursorTestArea')] + ['DnsControl 1.0 DnsControl.qml'],
-    'network/qmldir': ['DnsControl 1.0 DnsControl.qml'],
+    'guide/qmldir': [c + ' 1.0 ' + c + '.qml' for c in ('AddonCursorSettings', 'AddonCursorPreview', 'AddonCursorRole', 'AddonCursorTestArea')],
     'qmldir': ['AddonColorPicker 1.0 AddonColorPicker.qml', 'AddonMouseSpotlight 1.0 AddonMouseSpotlight.qml', 'AddonDesktopZoom 1.0 AddonDesktopZoom.qml',
                'AddonDesktopDraw 1.0 AddonDesktopDraw.qml', 'AddonAwake 1.0 AddonAwake.qml', 'AddonWindowOutline 1.0 AddonWindowOutline.qml',
                'singleton SnowHush 1.0 snowhush/SnowHush.qml', 'SnowHushCard 1.0 snowhush/SnowHushCard.qml',
@@ -2361,7 +2321,6 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
         for source, target in PAYLOAD_FILES.items():
             if target not in OVERWRITES:
                 features.copy(source, target)
-        features.copy('DnsControl.qml', 'guide/DnsControl.qml')
         features.copy('known_wifi_autoconnect.py', 'scripts/addons-v2/known_wifi_autoconnect.py')
         for source, target in release_ui.payloads().items():
             features.copy(source.removeprefix('payload/'), target)
@@ -2377,7 +2336,7 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
             if not path.exists():
                 features.write(path, declare(declarations)(''), created=False)
             else:
-                edit(path, declare(declarations))
+                edit(path, remove_dns_declarations, declare(declarations))
         for path, transform in release_ui.transformations(QS).items():
             if path.name == 'qmldir':
                 edit(path, transform)
@@ -2416,7 +2375,6 @@ def build_plan(without_halloween=False, without_capri=False, without_clawd=False
         edit(view, patch_theme_view)
         edit(QS/'singletons/theme/Matugen.qml', patch_matugen)
     run('themes', 'Theme cards and palette editor', themes, requires=('core',))
-    run('dns', 'DNS control', lambda: edit(QS/'network/NetworkPopup.qml', patch_network), requires=('core',))
     run('weather-privacy', 'Hidden weather city', lambda: edit(QS/'widgets/faces/weather/WeatherFaceFull.qml', patch_weather_face), requires=('core',))
     run('update-button', 'Update icon in the bar', lambda: (
         edit(bar_outline.left_face_path(QS), patch_left_face),

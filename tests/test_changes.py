@@ -61,9 +61,11 @@ class ChangeTests(unittest.TestCase):
         general = (ROOT/'payload/AddonsTab.qml').read_text()
         banners = (ROOT/'payload/AddonsBannersTab.qml').read_text()
         mouse = (ROOT/'payload/AddonsMouseTab.qml').read_text()
-        for option in ('addons_mullvad_dns', 'addonsV2ObfuscateWeatherCity'):
+        for option in ('addonsV2ObfuscateWeatherCity',):
             with self.subTest(option=option):
                 self.assertIn(option, general)
+        self.assertNotIn('addons_mullvad_dns', general)
+        self.assertNotIn('DnsControl', general)
         for option in ('HalloweenCard', 'CapriSettings', 'ClawdSettings'):
             with self.subTest(option=option):
                 self.assertIn(option, banners)

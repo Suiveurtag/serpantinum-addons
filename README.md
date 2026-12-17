@@ -66,7 +66,7 @@ Update Serpantinum as usual: the addons follow on their own.
 | --- | --- |
 | Serpantinum installed (see [Compatibility](#compatibility)) | Shell modified by the installer |
 | Hyprland with Lua configuration | Shortcuts, cursors, trackpad, zoom, outline (the click guard needs Hyprland 0.55+) |
-| NetworkManager, systemd-resolved, `jq`, `matugen` | Mullvad DNS and colour generation |
+| NetworkManager, `jq`, `matugen` | Network settings and colour generation |
 | Python 3 with Pillow | Installer, colours, cursors |
 | Node.js | Hooks and chat for Capri and Clawd |
 | `grim`, `wl-copy` | Colour picker, frozen capture |
@@ -589,12 +589,6 @@ Tab **Addons → Mouse** (sub-tab "Mouse").
 
 ### 10. Network and idle
 
-**Mullvad DNS** (Addons → General and the Network panel)
-- Switches to Mullvad DNS-over-TLS on the active Wi-Fi or Ethernet connection; the network panel shows the connection and its mode.
-- Detected modes: `mullvad`, `home` (automatic DHCP) or `custom`.
-- Checks that resolution works; otherwise restores the previous configuration and reports the error.
-- Script: `scripts/dns.sh status|toggle|set home|mullvad` (lock to prevent concurrent runs).
-
 **"Claude mode" idle setting** (Settings → Idle)
 - Extra option: when "Do Not Disturb" (Keep Awake) is active, also blocks system suspend and lid close.
 - Off by default; only visible and usable on laptops (UPower detection).
@@ -612,7 +606,6 @@ Tab **Addons → Mouse** (sub-tab "Mouse").
 - **Themed window outline**: thin Hyprland border in the colours of the active palette, seasonal colours included. Off by default.
 - **Skip intro at login**: the native Serpantinum welcome plays once when the shell opens after you log in, never on a shell reload. Turn this on to skip it automatically at every login. Any key or click also skips the intro while it is playing. **Preview** plays it now; a second switch mutes its sounds. Off by default.
 - **Hide weather location**: the city name in the weather widget is continuously scrambled (random characters), without changing the data.
-- **Mullvad DNS**: switch to Mullvad DNS-over-TLS on the active connection (see [Network and idle](#10-network-and-idle)).
 - **Animated bar outlines**: the bar button whose panel is open gets a flowing outline in the theme colours (the whole module for the styles that have no button, one shared outline for grouped modules such as clock + weather); the settings and launcher buttons are outlined while open, and the AI Tokens bar item on hover. Off by default.
 - **Passive addons**: list of tools without a switch, with their shortcut (Capri, Clawd, drawing, zoom, colour picker, capture, monitors, shortcuts, Beamer, Vibrant/Vivid).
 - **Halloween**: switch for the seasonal effects (see [Halloween](#halloween)).
@@ -736,7 +729,6 @@ python3 scripts/clawd/sprites.py --check                  # Clawd sprites up to 
 | `scripts/custom_cursor.py`, `scripts/cursor_images.py` | Cursor themes and image conversion |
 | `scripts/desktop_zoom.py`, `scripts/mouse_spotlight.py`, `scripts/window_outline.py` | Zoom, spotlight, outline |
 | `scripts/crop_frozen_screenshot.py`, `scripts/tokens/collector.py` | Frozen capture, token collector |
-| `scripts/dns.sh` | Mullvad DNS switch |
 | `scripts/release.py` | Cuts a release (`--dry-run` to rehearse; see `docs/releasing.md`) |
 
 ## Detailed documentation

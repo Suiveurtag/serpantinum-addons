@@ -350,18 +350,6 @@ class RoundTripTests(unittest.TestCase):
         self.assertEqual(self.run_cli()[0], 0)
         self.assertEqual(snapshot(self.shell/'src'), installed)
 
-    @unittest.skipUnless(shutil.which('quickshell') and os.environ.get('WAYLAND_DISPLAY'), 'needs Quickshell in a Wayland session')
-    def test_a_patch_that_does_not_load_is_left_out(self):
-        real, session = self.installer.patch_network, os.environ['XDG_RUNTIME_DIR']
-        broken = lambda text: real(text).replace('    DnsControl {\n', '    DnsControl {\n        notAProperty: 1\n')
-        with mock.patch.dict(os.environ, {'SERPANTINUM_ADDONS_VERIFY': '1', 'XDG_RUNTIME_DIR': session}), \
-                mock.patch.object(self.installer, 'patch_network', broken):
-            code, report, _ = self.run_json()
-        self.assertEqual((code, report['disabled']), (0, None))
-        self.assertEqual([e['feature'] for e in report['skipped']], ['dns'], report['skipped'])
-        self.assertIn('notAProperty', report['skipped'][0]['reason'])
-        self.assertNotIn('notAProperty', (self.shell/'src/quickshell/network/NetworkPopup.qml').read_text())
-
     def test_lock_held_by_another_install_exits_3(self):
         lock = self.state/'serpantinum-addons-v2/install.lock'
         lock.parent.mkdir(parents=True)

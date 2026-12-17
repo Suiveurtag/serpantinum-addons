@@ -43,10 +43,6 @@
           "text": "Choose whether to reconnect automatically to saved Wi-Fi networks"
         },
         {
-          "addon": "Network",
-          "text": "The DNS and Forget controls now animate"
-        },
-        {
           "addon": "Google Calendar",
           "text": "Your next event animates into view when you open the calendar"
         }

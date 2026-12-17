@@ -218,7 +218,7 @@ class FakeSystem:
 
 
 ALL_CMDS = ["python3", "jq", "matugen", "node", "grim", "wl-copy", "udevadm", "systemctl",
-            "nmcli", "resolvectl", "hyprctl", "quickshell", "codex", "ollama"]
+            "nmcli", "hyprctl", "quickshell", "codex", "ollama"]
 HYPR_057 = "Hyprland 0.57.0 built from branch v0.57.0 at commit abc clean\nTag: v0.57.0"
 
 
@@ -309,7 +309,7 @@ class Deps(unittest.TestCase):
         self.assertFalse([a for a in plan_all if "noconfirm" in a or a in ("-y", "--yes")])
 
     def test_packages_deduplicated(self):
-        argv = D.install_command(["udevadm", "systemd-user", "resolved"], "pacman")
+        argv = D.install_command(["udevadm", "systemd-user"], "pacman")
         self.assertEqual(argv.count("systemd"), 1)
 
     def test_aur_helper_and_manual(self):

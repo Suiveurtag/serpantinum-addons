@@ -93,13 +93,6 @@ Item {
                 }
             }
             SettingsRow {
-                rootObj: root.rootObj; settingId: "addons_mullvad_dns"; searchTab: "addons"; searchKeywords: "dns mullvad network privacy"
-                title: "Mullvad DNS"; icon: "󰖟"
-                description: dns.errorMessage || (dns.connectionName ? "DNS over TLS · " + dns.connectionName : "Connect to a network to change its DNS.")
-                wrapText: true
-                DnsControl { id: dns; Layout.preferredWidth: root.rootObj.s(170); pollEnabled: root.visible }
-            }
-            SettingsRow {
                 rootObj: root.rootObj; settingId: "addons_wifi_autoconnect"; searchTab: "addons"
                 searchKeywords: "wifi wi-fi network known saved automatic connection reconnect réseau connu connexion automatique"
                 title: "Connect to known Wi-Fi networks automatically"
