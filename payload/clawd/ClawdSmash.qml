@@ -7,8 +7,7 @@ ShaderEffect {
     property real ox: 0                 // exit point, px
     property real oy: 0
     property real angle: 0              // rad, into the screen
-    property color color: "#D97757"     // his effort colour tints the jet
-    property var look: null             // the blast of his effort {theme, life (s), scale, shake} (js/effort.mjs smash()); null = his own
+    property var look: null             // the blast of his effort {theme, color, life (s), scale, shake} (js/effort.mjs smash()); null = his own
     property bool reducedMotion: false
     property real pixel: 1
     property real seed: 0
@@ -19,7 +18,8 @@ ShaderEffect {
     property size uSize: Qt.size(width, height)
     property point uOrigin: Qt.point(ox, oy)
     property point uDir: Qt.point(Math.cos(angle), Math.sin(angle))
-    property color uColor: color
+    property color uColor: look && look.color ? look.color : "#D97757"
+    property real uFire: look && look.color ? 0 : 1
     property real uTime: t
     property real uPixel: pixel
     property real uSeed: seed

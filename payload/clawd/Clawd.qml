@@ -30,6 +30,7 @@ QtObject {
     readonly property string chatProvider: ["codex", "api", "local"].indexOf(Config.getSetting("addonsV2ClawdChatProvider", "codex")) >= 0 ? Config.getSetting("addonsV2ClawdChatProvider", "codex") : "codex"
     readonly property string chatModel: String(Config.getSetting("addonsV2ClawdChatModel", "") || "")
     readonly property string chatUrl: String(Config.getSetting("addonsV2ClawdChatUrl", "") || "")
+    readonly property bool catboy: Config.getSetting("addonsV2ClawdCatboy", false) === true
     readonly property bool follow: Config.getSetting("addonsV2ClawdFollow", true) !== false
     // His body and the spinner line take the lead session's effort colour while it works (js/effort.mjs, shaders/tint.frag).
     readonly property bool effortColors: Config.getSetting("addonsV2ClawdEffort", true) !== false
@@ -531,7 +532,7 @@ QtObject {
     function play(name) {
         if (!enabled) return "off";
         // the limit scenes (limit = either at random) and the revival are scenes, not strips
-        if (!manifest || ["limit", "limit5", "nuke", "bsod", "panic", "crash", "revive", "recharge", "weekly", "surge", "limit7", "throw"].indexOf(name) < 0 && Acts.NAMES.indexOf(name) < 0 && Dreams.NAMES.indexOf(name) < 0 && !Object.prototype.hasOwnProperty.call(manifest.animations, name)) return "unknown";
+        if (!manifest || ["limit", "limit5", "nuclear", "bsod", "panic", "crash", "revive", "recharge", "weekly", "surge", "limit7", "throw"].indexOf(name) < 0 && Acts.NAMES.indexOf(name) < 0 && Dreams.NAMES.indexOf(name) < 0 && !Object.prototype.hasOwnProperty.call(manifest.animations, name)) return "unknown";
         command("play", name);
         return "ok";
     }

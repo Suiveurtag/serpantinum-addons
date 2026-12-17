@@ -81,6 +81,9 @@ ShellRoot {
                 Config.setSetting("addonsV2ClawdThoughts", "bogus"); test.expect(Clawd.thoughts === "full", "unknown mode falls back to full");
                 test.click("clawdThoughts_full"); test.expect(get("addonsV2ClawdThoughts", "") === "full", "thoughts full");
                 test.expect(Clawd.world && Clawd.follow && test.find(settings, "clawdWorld").label === "[x] windows" && test.find(settings, "clawdFollow").label === "[x] follow", "world and follow default on");
+                test.expect(!Clawd.catboy, "catboy off by default");
+                test.realClick("clawdCatboy"); test.expect(Clawd.catboy && get("addonsV2ClawdCatboy", false), "catboy on");
+                test.click("clawdCatboy"); test.expect(!Clawd.catboy, "catboy off");
                 test.realClick("clawdWorld"); test.expect(get("addonsV2ClawdWorld", true) === false && !Clawd.world && test.find(settings, "clawdWorld").label === "[ ] windows", "windows off");
                 test.click("clawdFollow"); test.expect(get("addonsV2ClawdFollow", true) === false && !Clawd.follow && Clawd.world === false, "follow off, independent");
                 test.click("clawdWorld"); test.click("clawdFollow"); test.expect(Clawd.world && Clawd.follow, "both back on");

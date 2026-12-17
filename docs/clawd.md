@@ -20,7 +20,7 @@ the hook socket stays, so he knows what your agents are doing when he comes back
 
 Left alone he walks along the bottom of his screen (above the bar's reserved
 area), blinks, looks toward the pointer, fidgets (a yawn, a stretch, a bubble of gum, a yo-yo…: see Idle fidgets),
-sits, and falls asleep after the configured idle delay. He also lives on your windows and follows the cursor to
+sits, spends about half of his time on long activities (he cooks, plays a video game, gardens, paints…: see Idle activities), and falls asleep after the configured idle delay. He also lives on your windows and follows the cursor to
 other screens (below). Shell performance mode cuts idle actions and stops
 pointer polling.
 
@@ -39,9 +39,9 @@ quickshell -p … ipc call clawd state       # debug: JSON of his mode, support,
 `fall`, `land`, `spawn`, `think`, `work`, `oops`, `alert`, `happy`, `petpet`, `petpetheart`,
 `read`, `bash`, `search`, `web`, `task`, `todo`, `compact`, `startled`, `edit`, `edit_2`, `work_2`, `read_2`,
 `bash_2`, `search_2`, `web_2`, `task_2`, `todo_2`, `work_3`…`work_5`, `edit_3`, `read_3`, `bash_3`, `search_3`, `web_3`, `task_3`, `todo_3`, `think_2`, `happy_2`, `celebrate`, `sweat`, `coin`, `sad`, `wave`,
-`explode`, `perch`, `perch_look`, `hop`, `stumble`, `teeter`, `peek`, `nuke`, `dead`, `dead_land`, `revive`, `tada`, `yawn`, `bubble`, `work_6`, `dizzy`, ...; 159 in all, the idle specials included); loops play
-for about 3 s, then normal behaviour resumes. Scenes: `play explode` previews the singularity (about 37 s), `play nuke` the nuclear
-variant (about 20 s), `play limit` either at random (Escape skips to the end; both leave him dead); `play surge` the superpowered
+`explode`, `perch`, `perch_look`, `hop`, `stumble`, `teeter`, `peek`, `nuke`, `dead`, `dead_land`, `revive`, `tada`, `yawn`, `bubble`, `work_6`, `dizzy`, ...; 274 in all, those of his activities included); loops play
+for about 3 s, then normal behaviour resumes. Scenes: `play explode` previews the singularity (about 37 s), `play nuclear` the nuclear
+variant (about 20 s; `play nuke` alone is the plain nuke animation), `play limit` either at random (Escape skips to the end; both leave him dead); `play surge` the superpowered
 weekly variant (about 41 s, he survives it); `play revive` brings him back.
 Nothing else plays while he is dead.
 
@@ -200,13 +200,24 @@ A throw fast enough (over 1300 px/s) off a screen edge with no screen beyond end
 
 | Look | Blast |
 |---|---|
-| none, low to high | the fire jet, tinted by his colour |
-| xhigh / extra high | the same, with two side jets, a helix round the jet and a third ring, all in his colour |
+| none | the fire jet, crimson to yellow |
+| low to high | the same jet, smoke and sparks, entirely in the colour of the level: yellow, green, blue (Claude); silver, mint, azure (Codex) |
+| xhigh / extra high | the same, with two side jets, a helix round the jet and a third ring: violet (Claude), red (Codex) |
 | Claude max | a wavy rainbow jet, a rainbow arch out of the edge, confetti |
-| ultracode (fake one too) | the screen darkens, three lightning strikes with forks, arcs along the screen edge, ball lightning |
+| ultracode (fake one too) | cyan (magenta for the fake one): the screen darkens, three lightning strikes with forks, arcs along the screen edge, ball lightning |
 | Codex max | sun rays, a gold jet, coins that bounce on the floor, glints |
 | ultra | the stars fall into the hole he left, then a warp jump, a nebula and small planets |
 | persistent | an ∞ sign blown out of the edge, comets racing on it, until it folds into its centre and pops |
+
+Changing into a look plays a show behind him (`js/effort.mjs` `shift()`, `shaders/shift.frag`), in three sizes:
+
+- low to xhigh: a burst of rings and sparks that grows with the level; xhigh adds a four-point glint and three comets.
+- max, ultracode and ultra: he charges for 0.6 s, then detonates into an emblem about half the screen high: a rainbow
+  sunburst (Claude max), a bolt from the sky and a `</>` of lightning (ultracode), a golden crown (Codex max), a spiral
+  galaxy (ultra). The emblem moves away from the screen's edges so it stays whole.
+- persistent: the same over the whole screen, with an infinity sign.
+
+Performance mode plays none of them.
 
 Claude's effort comes from the status line (`effort.level`); Codex's from the `turn_context` lines of its rollout, read by
 `clawd-hook.js` (the effort word only).
@@ -343,6 +354,7 @@ While Clawd is off the card is only its header: every row below folds away behin
 | Shortcut | Opens Keybinds; search `clawd` there to change it |
 | Hooks | Connect / disconnect Claude Code, Codex, OpenCode and Hermes session hooks, and Claude's status relay (`stats`) |
 | Thoughts | `addonsV2ClawdThoughts`: full (default), verbs, off |
+| Accessory | `addonsV2ClawdCatboy` (default off) adds cat ears and whiskers. Takes priority over the Christmas hat while enabled. |
 | World | `addonsV2ClawdWorld` (`windows`: perching, peeking, exploring, window reactions) and `addonsV2ClawdFollow` (`follow` the cursor to other screens), both default on |
 | Reacts | `addonsV2ClawdReactions`: all (default), quiet (urgent events, bubbles, moods), off (urgent only) |
 | Chat | `addonsV2ClawdChat`, default on; the `chat` row shows the provider status; `provider` row: `codex` / `api` / `local` (`addonsV2ClawdChatProvider`, see Chat) |
@@ -352,7 +364,7 @@ so the card works in the Settings app and in the integrated `Super+Shift+P` pane
 
 ## Animations
 
-127 strips (plus the 32 idle specials below). Besides the idle life (`idle`, `blink`, `look_*`, `walk`, `turn`, `sit`, `sleep`,
+129 strips (plus the 145 of his idle activities below). Besides the idle life (`idle`, `blink`, `look_*`, `walk`, `turn`, `sit`, `sleep`,
 `drag`, `fall`, `land`, `spawn`), the idle fidgets below, petting (`petpet`, `petpetheart`, `startled`) and the working
 loops above:
 
@@ -426,11 +438,39 @@ Moods narrow the choice: `drowsy` and `exhausted` yawn, nod off, stretch or scra
 A new fidget: its frames (first and last = the resting pose), a line in `sprites.py` `ANIMS`, its name and weight in `js/fidgets.mjs`.
 `quickshell ipc call clawd play yawn` (any name above) plays one at once.
 
-### Idle specials
+### Idle activities
 
-32 more strips, reproduced from reference videos, play as rare idle "acts" (`js/acts.mjs`, mode `act`): only on
-the floor, calm state (no mood, no agent working, not low-motion), at most one per 45 s, never the same twice in a row.
-Each is a sequence of strips; a loop strip is held for a random time, a one-shot plays to its end.
+His free time is mostly activities (`js/acts.mjs`, mode `act`): twelve little stories of 35 to 95 s, a camping trip and eleven
+shorter acts. One ends, he lives his ordinary life for a while, then the next begins: after 20–55 s at normal speed, 60–150 s at
+calm, 8–25 s at active. Only on the floor (from a window top he hops down first), with no agent working and not in low motion.
+
+| Activity | What happens | Varies |
+| --- | --- | --- |
+| `cook` | chef's hat on, he chops three vegetables, stirs the pot, tastes, salts, serves himself and eats | order of the vegetables, spoonfuls |
+| `game` | on the floor with a pad in front of a TV: the level, the boss, game over, again, victory | one or two defeats |
+| `garden` | straw hat and watering can: a seed, a sprout, a stem, a bud, a flower he admires | sunflower or tulip, a song to the plant |
+| `paint` | beret and easel: he paints in four goes, steps back to look twice, signs | one to three pictures: the duck, a sunset, himself |
+| `guitar` | plays, sings, a solo, takes a bow | order and length of the verses |
+| `gym` | headband, light sets, then the big plates beat him; he drinks, lifts them and flexes | repetitions, failures |
+| `tower` | stacks cubes, the fifth brings them down on him; he starts again up to the sixth and its star | falls, wobbles |
+| `knit` | a scarf that grows on his needles, stitches to count, a tug at the ball, then he wears it | the tug |
+| `movie` | armchair, popcorn and 3D glasses: a joke, a monster, a sad part | their order |
+| `stars` | telescope: a ringed planet, a shooting star, a constellation that looks like him | their order |
+| `zen` | on his mat he breathes, stands on one leg, levitates until he notices | length |
+| `sweep` | kerchief and broom along the floor, a rest, a sneeze in the dust, a dance with the broom | distance, direction |
+| `camping` | the four camp acts below in a row: photos, binoculars, campfire, nap | |
+
+`pick()` weighs them (the long ones come most often) and skips the last five he did. The moment counts too: `stars` only at night (20 h
+to 6 h), `garden`, `binoc` and `photo` only by day; in the rain or the snow he stays indoors; drowsy, exhausted, or once 60 % of the idle
+delay has passed, he only does the quiet ones (`book`, `joy`, `nap`, `guitar`, `knit`, `movie`, `stars`, `zen`). The idle delay stops
+counting during an activity he began himself, so naps still come. With a clock widget on his screen he begins nothing in the last two minutes of the hour
+(he would miss the chime). Anything that needs him ends it at once: a click, a drag, the menu, an agent at work. Notifications only show
+their bubble, and he dances to the music once he is done.
+
+Each is a sequence of steps; a loop strip is held for a random time and left at the end of a cycle, a one-shot plays to its end. The
+strips of the long ones are drawn by code in `scripts/clawd/activities/` (one module per activity, `kit.py` for his body and the
+palette): 113 strips, each activity on a single canvas, alone on its first and last frames. The other 32 are reproduced from
+reference videos:
 
 | Act | Strips |
 | --- | --- |
@@ -444,12 +484,13 @@ Each is a sequence of strips; a loop strip is held for a random time, a one-shot
 
 These strips have their own canvas: the manifest entry carries `w`/`h`, the pet's box follows the current strip, and the
 `grip` is `[anchor x, feet row]` (boat and broom: the bottom of the canvas) so the feet stay put from one strip to the next.
-Their source files keep a header (`fps`, `loop`, `anchor X Y`, `pal C RRGGBB`) and their own palette. `quickshell ipc call clawd play book`
-(any act name above, or any single strip name) starts one at once.
+The source files of the 32 keep a header (`fps`, `loop`, `anchor X Y`, `pal C RRGGBB`) and their own palette. `quickshell ipc call clawd play cook`
+(any activity or act name above, or any single strip name) starts one at once.
+A new activity: a module in `activities/` (imported in its `__init__.py`), its steps in `plan()`, its name and weight in `js/acts.mjs`.
 
 ## Sprites
 
-Frames are ASCII art in `scripts/clawd/frames/<animation>.txt`. After editing:
+Frames are ASCII art in `scripts/clawd/frames/<animation>.txt`; the long activities are drawn by code in `scripts/clawd/activities/`. After editing:
 
 ```sh
 python3 scripts/clawd/sprites.py          # writes payload/clawd/sprites/*.png + clawd.json

@@ -12,7 +12,7 @@ SettingsRow {
     // where the row sits in the viewport's content (the banner tab builds it inside a slot)
     property real viewportY: y
     settingId: "addons_clawd"; searchTab: "addons"
-    searchKeywords: "clawd claude code pet mascot desktop companion compagnon mascotte pixel scale size taille speed vitesse sleep sommeil summon windows fenêtres perch follow suivre cursor curseur screens écrans Super Shift L ipc call clawd toggle"
+    searchKeywords: "clawd catboy cat ears whiskers oreilles moustaches claude code pet mascot desktop companion compagnon mascotte pixel scale size taille speed vitesse sleep sommeil summon windows fenêtres perch follow suivre cursor curseur screens écrans Super Shift L ipc call clawd toggle"
     title: "Clawd"; description: "Claude Code's pixel mascot on your desktop"; icon: "󰚩"; showIcon: false
     baseColor: "transparent"; hoverColor: "transparent"
     horizontalPadding: 0; verticalPadding: 0; spacing: 0; controlSpacing: 0

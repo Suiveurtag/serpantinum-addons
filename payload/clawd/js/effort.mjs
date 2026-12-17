@@ -50,8 +50,10 @@ export function textColor(st, i) {
 }
 
 // The show when he changes into a look (ClawdOverlay.qml, shaders/shift.frag): power 0..1 grows with the effort, life in s,
-// wipeFrom..wipeTo the seconds over which the new colour washes over his body. Infinity (persistent) is the super show:
-// max, ultracode and ultra have their own themed shows (theme = their mode). Stardust spirals into him while he charges, then the detonation at 0.9 s blows a screen-wide infinity sign out of him.
+// wipeFrom..wipeTo the seconds over which the new colour washes over his body, theme which extras it gets. Three sizes:
+// low to xhigh burst at once (xhigh has a glint of its own, theme 1); max, ultracode and ultra charge up, then detonate at
+// bang s into their own emblem around him (theme = their mode); infinity (persistent) does it over the whole screen (super).
+// kick 0..1 is how hard the detonation shakes and stretches him.
 const RANK = { low: 0.15, medium: 0.3, high: 0.45, xhigh: 0.6, max: 0.75, ultracode: 0.9, ultra: 0.9, persistent: 1 };
 export function power(st) {
   if (!st) return 0;
@@ -63,11 +65,11 @@ export function power(st) {
 }
 export function shift(st) {
   if (!st) return null;
-  if (st.mode === 6) return { power: 1, super: true, theme: 6, life: 3.6, wipeFrom: 0.62, wipeTo: 1.0 };
+  if (st.mode === 6) return { power: 1, super: true, theme: 6, bang: 0.9, kick: 1, life: 3.6, wipeFrom: 0.62, wipeTo: 1.0 };
   const p = power(st);
-  // the themed looks (rainbow, electric, gold, space) add their own show: theme = their mode, a longer life
-  const theme = st.mode >= 2 && st.mode <= 5 ? st.mode : 0;
-  return { power: p, super: false, theme, life: theme ? Math.max(1.7, 0.75 + 1.25 * p) : 0.55 + 1.05 * p, wipeFrom: 0, wipeTo: 0.2 + 0.3 * p };
+  if (st.mode >= 2) return { power: p, super: false, theme: st.mode, bang: 0.6, kick: 0.7, life: 1.7 + p, wipeFrom: 0.42, wipeTo: 0.72 };
+  const extra = p === RANK.xhigh;
+  return { power: p, super: false, theme: extra ? 1 : 0, bang: 0, kick: 0, life: extra ? 1.4 : 0.55 + 1.05 * p, wipeFrom: 0, wipeTo: 0.2 + 0.3 * p };
 }
 
 // The blast when a throw sends him off the screen (ClawdSmash.qml, shaders/smash.frag): theme 0 his own, 1 xhigh's, a bit
@@ -80,9 +82,17 @@ const BLASTS = {
   5: { theme: 5, life: 2.0, scale: 1.15, shake: 0.6 },
   6: { theme: 6, life: 2.9, scale: 1.2, shake: 0.7 },
 };
+// color = the one hue the whole blast is drawn in: the look's, deepened, as the pastels would all burn to the same white.
+// '' without a look: his own fire. The rainbow, gold, space and infinity blasts bring their own palettes.
+const BLAST_COLORS = {
+  '#FFC107': '#FFC400', '#4EBA65': '#12D84A', '#B1B9F9': '#2E62FF', '#AF87FF': '#A020FF',
+  '#9BF6FF': '#00DCFF', '#EB83FF': '#FF1FC0',
+  '#FFFFFF': '#D5DEE8', '#ACFFD8': '#00E6AC', '#0093FF': '#0088FF', '#FF6363': '#FF1E2D',
+};
 export function smash(st) {
   const theme = !st ? 0 : st.mode >= 2 ? st.mode : power(st) === RANK.xhigh ? 1 : 0;
-  return BLASTS[theme] || { theme: 0, life: 1.35, scale: 1, shake: 0.45 };
+  const blast = BLASTS[theme] || { theme: 0, life: 1.35, scale: 1, shake: 0.45 };
+  return Object.assign({ color: st ? BLAST_COLORS[st.color] || st.color : '' }, blast);
 }
 
 // Whether the style has particles around him (electric, gold, space, infinity).

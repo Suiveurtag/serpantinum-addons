@@ -17,6 +17,7 @@ Item {
     readonly property int displayFrame: reverse ? frames - 1 - Math.min(frame, frames - 1) : Math.min(frame, frames - 1)
     property bool done: false
     signal finished()
+    signal looped()  // a loop starts over (a still one never does)
 
     implicitWidth: size ? Math.round(size.w * pixelScale) : 0
     implicitHeight: size ? Math.round(size.h * pixelScale) : 0
@@ -47,7 +48,7 @@ Item {
         running: sprite.running && sprite.visible && !!sprite.clip && !sprite.done && !(sprite.clip.loop && sprite.frames < 2)
         onTriggered: {
             if (sprite.frame < sprite.frames - 1) sprite.frame++;
-            else if (sprite.clip.loop) sprite.frame = 0;
+            else if (sprite.clip.loop) { sprite.frame = 0; sprite.looped(); }
             else { sprite.done = true; sprite.finished(); }
         }
     }

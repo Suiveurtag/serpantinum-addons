@@ -21,7 +21,7 @@ import "js/fidgets.mjs" as Fidgets
 // `asleep` is true for all four.
 // Shaken while dragged (shook: quick back-and-forth on either axis): drag_shake, then drag_dizzy once the hand stops (back to drag
 // after 3 s); the drop lands on `dizzy` (or `dizzy_fall` after a hard shake) instead of land.
-// act (an idle special on the floor: book, bike, boat, camp... a sequence of strips, js/acts.mjs; some have their own canvas size).
+// act (an idle activity on the floor: he cooks, plays a video game, gardens, reads... a sequence of strips on their own canvas, js/acts.mjs).
 // Idle fidgets (js/fidgets.mjs) are plain strips played in his resting modes: a one-shot in idle or perch (yawn, stretch, bubble, butterfly...),
 // a seated loop in sit (sit_sway, sit_gaze); they end like a blink does, back in his resting pose.
 // mood: '' | drowsy | exhausted | rain | snow, a lasting state from the shell (dim light, low battery, weather): slower, calmer, sits tired,
@@ -65,11 +65,14 @@ Item {
     property var hop: null         // the ledge a hop lands on
     property var agenda: null      // {kind: chime | dance, id, bpm, until}: what he does once he stands on that widget
     property var resume: null      // the pose a reaction returns to
-    property var act: null         // {name, steps, i, to, v}: the special in progress (mode act)
-    property real actAt: Date.now()  // ms when the last special ended (they are rare)
-    property string lastAct: ""
+    property var act: null         // {name, steps, i, at, dir, to, v, until}: the activity in progress (mode act), begun at `at` (ms)
+    property bool going: false     // its current step walks him across the floor
+    property real actAt: Date.now()  // ms when the last one ended, and how long he waits before the next (js/acts.mjs gap)
+    property int actGap: Acts.gap("active", Math.random)
+    property var lastActs: []      // the last five, newest last: not again so soon
     property var fidgets: ({})       // pose (stand | sit | perch) -> the last idle fidget played in it (never the same twice in a row)
-    property real touchedAt: Date.now()  // ms of the last touch(): his nap is near once most of sleepAfter has passed
+    property real touchedAt: Date.now()  // ms of the last touch(), moved on by the time his activities took: his nap is near once most of sleepAfter has passed
+    property real idled: 0         // the part of sleepAfter already spent when an activity ends: the nap clock stops during it
     property bool switching: false
     // Sleep life: sleepKind classic | blanket; sleepAt = ms when this sleep began; dream = {entry, seed} (a registry entry of js/dreams.mjs);
     // dreamPhase "" | bubble (the cloud waits for a click, 30 s) | view (the scene plays; dreamAt = when it began); mumble = a sleep-talk line;
@@ -117,7 +120,7 @@ Item {
     property real slide: 0
     property real handVy: 0  // the vertical speed the hand gave him, air drag only (gravity's share never makes smoke)
     // Throw effects the overlays draw: puffs = smoke / dust {x, y, t, s, dx, dy} (global px, ms, size, drift px/s);
-    // smash = the blast KO {x, y, angle (rad, into the screen), at (ms), display, power 0..1, color and look: his effort's (js/effort.mjs smash())} when a throw sends him off a screen edge.
+    // smash = the blast KO {x, y, angle (rad, into the screen), at (ms), display, power 0..1, look: his effort's (js/effort.mjs smash())} when a throw sends him off a screen edge.
     property var puffs: []
     property real puffAt: 0
     property var smash: null
@@ -187,7 +190,7 @@ Item {
         if (m !== "fall") { dizzy = ""; throwVx = 0; spin = 0; spinV = 0; handVy = 0; }
         slide = 0;
         const name = clipName(anim), was = grip(animation, mirrored);
-        if (m !== "act") { if (act) actAt = Date.now(); act = null; }
+        if (m !== "act" && act) actOver();
         mode = m;
         mirrored = !!flip;
         reverse = !!back;
@@ -269,8 +272,8 @@ Item {
         const r = Math.random(), rest = (r - chance) / (1 - chance);
         if (chatOpen) enterChat();
         else if (menuOpen) enter(support ? "perch" : "idle", support ? "perch" : "idle");
+        else if (actReady() && (support ? Math.random() < 0.5 && hopDown(0) : startAct(""))) return;  // from a window he comes down for it first
         else if (r < chance) { if (!(r < chance / 4 && explore())) walk(); }  // a quarter of his walks explore
-        else if (!support && actReady() && Math.random() < ({ calm: 0.05, normal: 0.08, active: 0.12 })[Clawd.speed]) startAct("");
         else if (support) {
             if (rest < 0.3) enter("perch", "perch_look", Math.random() < 0.5);
             else if (rest < 0.45) { if (!hopDown(0)) enter("perch", "perch"); }
@@ -286,32 +289,48 @@ Item {
     // mode, a mood that allows none, sprites not regenerated yet).
     function fidget(pose) {
         if (Clawd.lowMotion) return "";
-        const sleepy = !mood && Date.now() - touchedAt > sleepAfter * 0.6;
-        const name = Fidgets.pick(pose, { mood, sleepy, prev: fidgets[pose] || "" }, Math.random, has);
+        const name = Fidgets.pick(pose, { mood, sleepy: !mood && sleepy(), prev: fidgets[pose] || "" }, Math.random, has);
         if (name) fidgets = Object.assign({}, fidgets, { [pose]: name });
         return name;
     }
-    // The idle specials: rare, on the floor, in a calm state; each is a sequence of strips (js/acts.mjs) of their own size.
+    function sleepy() { return Date.now() - touchedAt > sleepAfter * 0.6; }
+    // His activities fill most of his free time: each is a story of a minute or so (js/acts.mjs), on the floor, then a while of ordinary life.
     function actReady() {
-        return !!here && !!world && !Clawd.lowMotion && !mood && !Clawd.activity && !tired && !menuOpen && !journalOpen && !chatOpen && !grab && !owned() && grounded()
-            && Date.now() - actAt > 45000;
+        return !!here && !!world && !Clawd.lowMotion && !Clawd.activity && !tired && !menuOpen && !journalOpen && !chatOpen && !grab && !owned() && grounded()
+            && Date.now() - actAt > actGap && !(new Date().getMinutes() >= 58 && widgetOn("clock"));  // the hour is about to strike: busy, he would miss it
     }
+    // name: the one asked for (IPC play), or "" for one that suits the moment. False when there is none.
     function startAct(name) {
-        const has2 = n => Acts.plan(n, () => 0.5).every(s => has(s.clip));
-        const pick = name || Acts.pick(lastAct, Math.random, has2);
+        const has2 = n => Acts.plan(n, () => 0.5).every(s => has(s.clip)), hour = new Date().getHours();
+        const pick = name || Acts.pick(lastActs, Math.random, has2, { mood, sleepy: sleepy(), night: hour >= 20 || hour < 6 });
         if (!pick || !has2(pick) || !here) return false;
-        touch();
+        if (name) touch();
+        drowsy.stop();
         target = null;
         intent = null;
-        lastAct = pick;
-        act = { name: pick, steps: Acts.plan(pick, Math.random), i: -1, dir: Math.random() < 0.5 ? -1 : 1 };
+        lastActs = lastActs.concat([pick]).slice(-5);
+        // their props stand in front of him: near a screen edge he turns his back to it
+        const reach = 60 * Clawd.unit(Clawd.manifest.animations[Acts.plan(pick, () => 0.5)[0].clip]), mid = x + width / 2;
+        const dir = here.x + here.w - mid < reach ? -1 : mid - here.x < reach ? 1 : Math.random() < 0.5 ? -1 : 1;
+        act = { name: pick, steps: Acts.plan(pick, Math.random), i: -1, at: Date.now(), dir };
         actNext();
         return true;
+    }
+    // It ended or something interrupted it: the wait before the next one begins, and the nap clock goes on from where it stopped.
+    function actOver() {
+        const now = Date.now();
+        touchedAt = Math.min(now, touchedAt + now - act.at);
+        idled = now - touchedAt;
+        act = null;
+        going = false;
+        actAt = now;
+        actGap = Acts.gap(Clawd.speed, Math.random);
+        drowsy.restart();
     }
     function actNext() {
         if (!act || !here) return idle();
         const i = act.i + 1;
-        if (i >= act.steps.length) { actAt = Date.now(); return idle(); }
+        if (i >= act.steps.length) return idle();
         const s = act.steps[i], a = act;
         let dir = a.dir;
         if (s.go) {  // walk toward the side with more room, the strips face right: mirrored going left
@@ -323,6 +342,8 @@ Item {
         if (act !== a) return;
         a.i = i;
         a.to = undefined;
+        a.until = 0;
+        going = false;
         x = clampX(here, x);
         if (s.go) {
             const b = stand(), want = s.go.min + Math.random() * (s.go.max - s.go.min);
@@ -330,8 +351,15 @@ Item {
             if (Math.abs(to - x) < 30) return actNext();
             a.to = to;
             a.v = s.go.v[({ calm: 0, normal: 1, active: 2 })[Clawd.speed] ?? 1];
-        } else if (s.ms) { brain.interval = s.ms; brain.start(); }
+            going = true;
+        } else if (s.ms) {  // a moving loop is left at the end of a cycle (actLooped); the timer is for the still ones
+            const clip = Clawd.manifest.animations[animation];
+            a.until = Date.now() + s.ms;
+            brain.interval = s.ms + (clip.frames > 1 ? 2000 * clip.frames / clip.fps : 0);
+            brain.start();
+        }
     }
+    function actLooped() { if (mode === "act" && act && act.until && Date.now() >= act.until) actNext(); }
     // The sitting pose of his mood: tired when drowsy or exhausted, under an umbrella in the rain (now and then).
     function moodSit() {
         if ((mood === "drowsy" || mood === "exhausted") && has(mood)) return mood;
@@ -394,7 +422,7 @@ Item {
         } else if (mode === "act" && act && act.to !== undefined) {
             const v = act.v * dt, left = act.to - x;
             if (Math.abs(left) > v) x += left > 0 ? v : -v;
-            else { x = act.to; act.to = undefined; actNext(); }
+            else { x = act.to; act.to = undefined; going = false; actNext(); }
         } else if (mode === "fall") {
             vy = Math.min(2400, vy + 2600 * dt);
             const c = contact();
@@ -493,8 +521,8 @@ Item {
     function blastKo(d, c) {
         const v = Math.hypot(throwVx, vy), ux = throwVx / v, uy = vy / v;
         const ex = Math.max(d.x, Math.min(d.x + d.w, c.x + ux * width / 2)), ey = Math.max(d.y, Math.min(d.y + d.h, c.y - height / 2 + uy * height / 2));
-        const st = Clawd.displayedEffortStyle, look = Clawd.effortSmash(st);  // kept for the whole blast, even if the turn ends meanwhile
-        smash = { x: ex, y: ey, angle: Math.atan2(-uy, -ux), at: Date.now(), display: d.id, look, color: st ? st.color : "#D97757",
+        const look = Clawd.effortSmash(Clawd.displayedEffortStyle);  // kept for the whole blast, even if the turn ends meanwhile
+        smash = { x: ex, y: ey, angle: Math.atan2(-uy, -ux), at: Date.now(), display: d.id, look,
             power: Math.max(0, Math.min(1, (v - 1300) / 2700)) };  // 0 at the KO threshold, 1 from 4000 px/s: the blast grows with it
         support = null; hop = null; fallTarget = null; target = null; intent = null;
         enter("ko", "fall");
@@ -1082,7 +1110,8 @@ Item {
     function touch() {
         tired = false;
         touchedAt = Date.now();
-        drowsy.restart();
+        idled = 0;
+        if (!act) drowsy.restart();
     }
     function sleepLoop() { return sleepKind === "blanket" && has("sleep_blanket") ? "sleep_blanket" : "sleep"; }
     // kind: "classic" | "blanket" | anything else (a coin flip); keepClock: the same night goes on (after a sleepwalk).
@@ -1237,11 +1266,11 @@ Item {
     function perform(name) {
         if (holding()) { letGo(false); return; }  // let go first; the request is dropped
         if (Dreams.NAMES.indexOf(name) >= 0) return playDream(name);
-        if (Acts.NAMES.indexOf(name) >= 0) { if (!owned() && mode !== "act" && !grab && here && grounded() && !support) startAct(name); return; }  // a special by name (IPC play)
+        if (Acts.NAMES.indexOf(name) >= 0) { if (!owned() && mode !== "act" && !grab && here && grounded() && !support) startAct(name); return; }  // an activity by name (IPC play)
         if (name === "throw") return toss();
         if (name === "limit") return explode(Math.random() < 0.5 ? "singularity" : "nuke");  // the quota ran out: either end
         if (name === "explode") return explode("singularity");
-        if (name === "nuke") return explode("nuke");
+        if (name === "nuclear") return explode("nuke");  // the nuclear scene on demand; "nuke" alone is the plain animation
         if (name === "bsod" || name === "panic") return explode(name);
         if (name === "crash") return explode(Math.random() < 0.5 ? "bsod" : "panic");
         if (name === "limit5") return Clawd.roll() < 0.5 ? explode("nuke") : explode(Math.random() < 0.5 ? "bsod" : "panic");  // the 5 h quota ran out: the nuke, or a crash, 50/50
@@ -1626,6 +1655,7 @@ Item {
         reverse: pet.reverse
         speed: pet.speed
         onFinished: pet.next()
+        onLooped: pet.actLooped()
     }
     Timer {
         id: shuffler
@@ -1640,12 +1670,12 @@ Item {
     Timer { id: brain; onTriggered: pet.asleep ? pet.sleepTick() : pet.mode === "idle" || pet.mode === "perch" ? pet.think() : pet.next() }
     Timer { id: bubbleTimer; interval: 30000; onTriggered: if (pet.dreamPhase === "bubble") { pet.dreamPhase = ""; pet.dream = null; } }
     Timer { id: mumbleTimer; interval: 3500; onTriggered: pet.mumble = "" }
-    Timer { id: drowsy; interval: pet.sleepAfter; onTriggered: { pet.tired = true; if (["sit", "perch"].indexOf(pet.mode) >= 0 || pet.mode === "idle" && pet.animation === "idle") pet.sleep(); } }
+    Timer { id: drowsy; interval: Math.max(1000, pet.sleepAfter - pet.idled); onTriggered: { pet.tired = true; if (["sit", "perch"].indexOf(pet.mode) >= 0 || pet.mode === "idle" && pet.animation === "idle") pet.sleep(); } }
     FrameAnimation {
         readonly property real period: 1 / 60
         property real pendingTime: 0
-        running: ["walk", "fall", "hop", "corpse", "climb", "shimmy", "act", "sleepwalk"].indexOf(pet.mode) >= 0
-            || (pet.mode === "land" && pet.slide !== 0)
+        running: ["walk", "fall", "hop", "corpse", "climb", "shimmy", "sleepwalk"].indexOf(pet.mode) >= 0
+            || pet.mode === "act" && pet.going || (pet.mode === "land" && pet.slide !== 0)
         onRunningChanged: pendingTime = 0
         onTriggered: {
             if (frameTime >= period * 0.7) {

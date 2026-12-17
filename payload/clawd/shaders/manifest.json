@@ -40,12 +40,12 @@
     "package_sha256": "82c13ef792295b00b86ccb34e953876a5c8f570f4a809e439e915df8e7993f8d"
   },
   "shift": {
-    "source_sha256": "6f0902cddb7c95c027c1edc52e2cf71465783852fbe2788f6d9207ce90711dd0",
-    "package_sha256": "3b9a6ff48ed5c9baefb1d2811d444de1fc7f46013cce8dc7d5a960572cba5434"
+    "source_sha256": "7a4b38553315592a51d4896afda714c9b2f4453fff5d6c764a45a0659184654b",
+    "package_sha256": "d5a88ca7632325a12fc65340b725540ea8b5bb46955b6362b1fc046e4d469c75"
   },
   "smash": {
-    "source_sha256": "ab61d7ed4ea124d95e0b0e52ffba3251e33ae5d5a8818a9ee76b3d5adb47af04",
-    "package_sha256": "c3a64eef6438f5c4bad64136d4295fcc42f0fda3ffac649b792a3b7249850d59"
+    "source_sha256": "f4cbd500b75ab902d3ef7e67c87d8e4538415c3ece4d748e8981443cb4f18286",
+    "package_sha256": "701c51fc7ff237fbe94e8977e80cb46c37724f223f5d3ba280ef1ac1dee9eb5b"
   },
   "surge": {
     "source_sha256": "01363618c3d2a51e5205c5023700fe15dd5ec0a5a93fc9da698fb4a1ba392570",
@@ -56,7 +56,7 @@
     "package_sha256": "da88889f72bf98e2c04381d407035f8ba91473dd7792835b26120e824ddb1c4c"
   },
   "tint": {
-    "source_sha256": "897fb5dadb8b16bb409e06e5602445308456b68211fba9f6b8f3261fee76d5f9",
+    "source_sha256": "f845519669553496a2bc63a85a1a2586d6ba02626cfd410c3f1b81dc0209019c",
     "package_sha256": "6f375eeeea2713ad717f1b7c29ed6b4f886e203be1c98d3fc268983ae7a5a892"
   }
 }

@@ -6,7 +6,7 @@
 // violet-blue nebula with parallax stars and a shooting star; 6 infinity (Codex "persistent"): a galaxy turning forever in
 // him, two comets chasing each other along an endless figure eight (a lemniscate) and a flash each time they cross.
 // What floats around him is aura.frag. While he changes into a look (shift.frag), the new colour washes over him: a bright
-// front climbing from his feet (bigger the higher the effort), or for infinity a ring opening from his centre after he
+// front climbing from his feet (bigger the higher the effort), or for the shows with a charge a ring opening from his centre after he
 // flickers white while charging.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -19,7 +19,7 @@ layout(std140, binding = 0) uniform buf {
     vec2 uGrid;      // the sprite's size in its own pixels
     vec4 uFrom;      // the colour he leaves
     float uShift;    // the wash of the new look, 0..1; 1 = done
-    float uPower;    // 0..1, 2 = the infinity show
+    float uPower;    // 0..1, 2 = a show with a charge
 };
 layout(binding = 1) uniform sampler2D source;
 

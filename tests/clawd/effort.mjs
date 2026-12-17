@@ -60,6 +60,17 @@ assert.ok(shift(style('claude', 'max', 0)).life > shift(style('claude', 'low', 0
 assert.equal(shift(style('codex', 'persistent', 0)).super, true);
 assert.ok(shift(style('codex', 'persistent', 0)).life > shift(style('codex', 'ultra', 0)).life);
 assert.equal(shift(style('claude', 'high', 0)).theme, 0);
+// xhigh has its own glint, both agents, and still bursts at once
+for (const agent of ['claude', 'codex']) {
+  assert.equal(shift(style(agent, 'xhigh', 0)).theme, 1);
+  assert.equal(shift(style(agent, 'xhigh', 0)).bang, 0);
+}
+// max, ultracode and ultra charge then detonate, shorter than persistent; the new colour washes in across the blast
+for (const st of [style('claude', 'max', 0), style('claude', 'ultracode', 0), style('claude', 'medium', 2), style('codex', 'max', 0), style('codex', 'ultra', 0)]) {
+  const sh = shift(st), top = shift(style('codex', 'persistent', 0));
+  assert.ok(sh.bang > 0 && sh.bang < top.bang && sh.kick < top.kick && sh.life < top.life);
+  assert.ok(sh.wipeFrom < sh.bang && sh.wipeTo > sh.bang);
+}
 assert.equal(shift(style('claude', 'max', 0)).theme, 2);
 assert.equal(shift(style('claude', 'ultracode', 0)).theme, 3);
 assert.equal(shift(style('claude', 'medium', 2)).theme, 3);
@@ -73,4 +84,11 @@ for (const [st, theme] of blasts) {
   assert.equal(smash(st).theme, theme);
   assert.ok(smash(st).life > smash(st).shake && smash(st).scale >= 1);
 }
+// each look blasts in a colour of its own; without one, his own fire
+assert.equal(smash(null).color, '');
+const tints = [['claude', 'low'], ['claude', 'medium'], ['claude', 'high'], ['claude', 'xhigh'], ['claude', 'ultracode'],
+  ['codex', 'low'], ['codex', 'medium'], ['codex', 'high'], ['codex', 'xhigh']].map(([a, e]) => smash(style(a, e, 0)).color);
+tints.push(smash(style('claude', 'medium', 2)).color);
+assert.equal(new Set(tints).size, tints.length);
+assert.ok(tints.every(c => /^#[0-9A-F]{6}$/.test(c)));
 console.log('CLAWD_EFFORT_PASS');

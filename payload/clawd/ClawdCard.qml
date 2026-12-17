@@ -371,6 +371,17 @@ Rectangle {
                     T { visible: !card.compact; color: card.dim; text: "  ⎿ perches on windows, follows your cursor" }
                 }
                 Line {
+                    label: "accessory"
+                    Key {
+                        objectName: "clawdCatboy"
+                        label: (Clawd.catboy ? "[x]" : "[ ]") + " catboy"
+                        accessibleName: "Catboy"
+                        checkable: true; checked: Clawd.catboy
+                        onActivated: Config.setSetting("addonsV2ClawdCatboy", !Clawd.catboy)
+                    }
+                    T { visible: !card.compact; color: card.dim; text: "  ⎿ cat ears and whiskers" }
+                }
+                Line {
                     // his colour (and the spinner's) follows the effort of the session at work
                     label: "effort"
                     Key {

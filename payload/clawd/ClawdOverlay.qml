@@ -79,10 +79,10 @@ PanelWindow {
         onDoubleClicked: mouse => { if (mouse.button === Qt.LeftButton) overlay.pet.doubleClick(); }
         onCanceled: overlay.pet.release()
     }
-    // The effort shift's show, behind him: a box around him, the whole screen for infinity.
+    // The effort shift's show, behind him: a box around him, the whole screen for the shows with a charge (max and above).
     ShaderEffect {
         id: shiftFx
-        readonly property bool big: !!overlay.shift && overlay.shift.super
+        readonly property bool big: !!overlay.shift && overlay.shift.bang > 0
         readonly property real cx: frameBox.x + frameBox.width / 2
         readonly property real cy: frameBox.y + frameBox.height / 2
         readonly property real radius: Math.max(frameBox.width, frameBox.height) / 2
@@ -100,11 +100,15 @@ PanelWindow {
         property real uPixel: Clawd.scale
         property real uSeed: overlay.shiftAt % 997 / 997
         property real uPower: overlay.shift ? overlay.shift.power : 0
-        property real uSuper: big ? 1 : 0
+        property real uSuper: overlay.shift && overlay.shift.super ? 1 : 0
         property real uTheme: overlay.shift ? overlay.shift.theme : 0
         property real uRadius: radius
+        property real uBang: overlay.shift ? overlay.shift.bang : 0
+        property real uReach: Math.min(overlay.height * 0.27, radius * 7)
+        // the emblem stays whole on the screen when he stands on the floor or against an edge
+        property point uAim: Qt.point(Math.max(uReach * 1.3, Math.min(width - uReach * 1.3, cx - x)), Math.max(uReach, Math.min(height - uReach, cy - y)))
         // the show is drawn on his pixel grid anyway: render one fragment per cell (16x fewer on a 4 px grid, the screen-wide
-        // infinity show above all), then scale the texture up unfiltered
+        // screen-wide shows above all), then scale the texture up unfiltered
         layer.enabled: visible
         layer.smooth: false
         layer.textureSize: Qt.size(Math.max(1, Math.ceil(width / Math.max(1, Clawd.scale))), Math.max(1, Math.ceil(height / Math.max(1, Clawd.scale))))
@@ -149,16 +153,18 @@ PanelWindow {
                 NumberAnimation { target: shiftPop; property: "xScale"; to: 1; duration: 300 + 400 * shiftPopAnim.p; easing.type: Easing.OutElastic; easing.amplitude: 1.2; easing.period: 0.3 }
             }
         }
-        // infinity: he crouches while he charges (until the detonation at 0.9 s), then is flung tall and wobbles back
+        // max and above: he crouches while he charges (until the detonation at shift.bang), then is flung tall and wobbles back
         SequentialAnimation {
             id: shiftSuperAnim
+            property real kick: 1
+            property int charge: 900
             ParallelAnimation {
-                NumberAnimation { target: shiftPop; property: "yScale"; to: 0.78; duration: 900; easing.type: Easing.InQuad }
-                NumberAnimation { target: shiftPop; property: "xScale"; to: 1.18; duration: 900; easing.type: Easing.InQuad }
+                NumberAnimation { target: shiftPop; property: "yScale"; to: 1 - 0.22 * shiftSuperAnim.kick; duration: shiftSuperAnim.charge; easing.type: Easing.InQuad }
+                NumberAnimation { target: shiftPop; property: "xScale"; to: 1 + 0.18 * shiftSuperAnim.kick; duration: shiftSuperAnim.charge; easing.type: Easing.InQuad }
             }
             ParallelAnimation {
-                NumberAnimation { target: shiftPop; property: "yScale"; to: 1.45; duration: 80; easing.type: Easing.OutQuad }
-                NumberAnimation { target: shiftPop; property: "xScale"; to: 0.8; duration: 80; easing.type: Easing.OutQuad }
+                NumberAnimation { target: shiftPop; property: "yScale"; to: 1 + 0.45 * shiftSuperAnim.kick; duration: 80; easing.type: Easing.OutQuad }
+                NumberAnimation { target: shiftPop; property: "xScale"; to: 1 - 0.2 * shiftSuperAnim.kick; duration: 80; easing.type: Easing.OutQuad }
             }
             ParallelAnimation {
                 NumberAnimation { target: shiftPop; property: "yScale"; to: 1; duration: 1100; easing.type: Easing.OutElastic; easing.amplitude: 1.4; easing.period: 0.25 }
@@ -209,23 +215,22 @@ PanelWindow {
                 property size uGrid: body.size ? Qt.size(body.size.w, body.size.h) : Qt.size(1, 1)
                 property color uFrom: overlay.shiftFrom
                 property real uShift: overlay.shiftWash
-                property real uPower: overlay.shift ? (overlay.shift.super ? 2 : overlay.shift.power) : 0
+                property real uPower: overlay.shift ? (overlay.shift.bang > 0 ? 2 : overlay.shift.power) : 0
                 fragmentShader: "shaders/tint.frag.qsb"
             }
         }
 
         Loader {
-            id: christmasHat
-            active: Config.getSetting("addonsV2Christmas", false) && Config.getSetting("addonsV2ChristmasClawdHat", false)
+            id: accessory
+            active: Clawd.catboy || (Config.getSetting("addonsV2Christmas", false) && Config.getSetting("addonsV2ChristmasClawdHat", false))
             sourceComponent: Image {
                 readonly property var head: body.clip?.hat?.[body.displayFrame]
                 visible: body.visible && head != null
                 x: head ? body.x + Math.round((body.mirrored ? body.size.w - head[0] : head[0]) * body.pixelScale - width / 2) : 0
-                y: head ? Math.round((head[1] + 1) * body.pixelScale) - height : 0
-                width: Math.round(13 * body.pixelScale)
-                height: Math.round(8 * body.pixelScale)
-                source: "sprites/christmas-hat.png"
-                sourceSize: Qt.size(13, 8)
+                y: head ? Math.round((head[1] - (Clawd.catboy ? 4 : 7)) * body.pixelScale) : 0
+                width: Math.round(sourceSize.width * body.pixelScale)
+                height: Math.round(sourceSize.height * body.pixelScale)
+                source: Clawd.catboy ? "sprites/catboy.png" : "sprites/christmas-hat.png"
                 smooth: false
                 mirror: body.mirrored
                 Accessible.ignored: true
@@ -234,7 +239,7 @@ PanelWindow {
     }
 
     // The effort shift: each time he changes into a look, a show around him (shaders/shift.frag) and over him (the wash
-    // in tint.frag, the squash and stretch above), bigger the higher the effort; infinity gets the super show
+    // in tint.frag, the squash and stretch above), bigger the higher the effort; max and above charge then detonate
     // (js/effort.mjs shift()). Back to his own orange, or the same look again after a pause between two turns, no show.
     property var shift: null
     property real shiftAt: 0
@@ -244,10 +249,10 @@ PanelWindow {
     property var lastWorn: null
     property real lastWornAt: 0
     readonly property real shiftWash: shift && shiftT >= 0 ? Math.max(0, Math.min(1, (shiftT - shift.wipeFrom) / (shift.wipeTo - shift.wipeFrom))) : 1
-    // infinity: he trembles harder and harder while charging, a jolt at the blast
-    readonly property real shiftShake: !shift || !shift.super || shiftT < 0 ? 0
-        : shiftT < 0.9 ? Math.round(Math.sin(shiftT * 95) * Clawd.scale * 1.2 * shiftT / 0.9)
-        : Math.round(Math.sin(shiftT * 70) * Clawd.scale * 2 * Math.max(0, 1 - (shiftT - 0.9) / 0.4))
+    // max and above: he trembles harder and harder while charging, a jolt at the blast
+    readonly property real shiftShake: !shift || !shift.bang || shiftT < 0 ? 0
+        : shiftT < shift.bang ? Math.round(Math.sin(shiftT * 95) * Clawd.scale * 1.2 * shift.kick * shiftT / shift.bang)
+        : Math.round(Math.sin(shiftT * 70) * Clawd.scale * 2 * shift.kick * Math.max(0, 1 - (shiftT - shift.bang) / 0.4))
     function lookChanged() {
         const st = Clawd.displayedEffortStyle;
         const prev = worn;
@@ -266,7 +271,7 @@ PanelWindow {
         shiftT = 0;
         shiftPopAnim.stop();
         shiftSuperAnim.stop();
-        if (sh.super) shiftSuperAnim.start();
+        if (sh.bang) { shiftSuperAnim.kick = sh.kick; shiftSuperAnim.charge = sh.bang * 1000; shiftSuperAnim.start(); }
         else { shiftPopAnim.p = sh.power; shiftPopAnim.start(); }
     }
     Connections { target: Clawd; function onDisplayedEffortStyleChanged() { overlay.lookChanged(); } }
@@ -531,11 +536,15 @@ PanelWindow {
             opacity: 0.75 * (1 - age)
         }
     }
+    // The blast is shaded once per cell of his pixel grid (the shader snaps every pixel to it anyway), not once per screen
+    // pixel: smashFx is laid out on whole cells and smashTex keeps one texel per cell, shown unsmoothed. Same picture,
+    // pixel times fewer fragments.
+    readonly property int smashCols: Math.ceil(overlay.width / Clawd.scale)
+    readonly property int smashRows: Math.ceil(overlay.height / Clawd.scale)
     ClawdSmash {
         id: smashFx
         reducedMotion: Clawd.lowMotion
-        x: overlay.shake.x; y: overlay.shake.y
-        width: overlay.width; height: overlay.height
+        width: overlay.smashCols * Clawd.scale; height: overlay.smashRows * Clawd.scale
         readonly property var s: overlay.smashHere ? overlay.pet.smash : null
         t: overlay.smashT
         ox: s ? s.x - overlay.here.x : 0
@@ -545,7 +554,17 @@ PanelWindow {
         power: s ? s.power : 0
         pixel: Clawd.scale
         look: s ? s.look : null
-        color: s ? s.color : "#D97757"
+    }
+    ShaderEffectSource {
+        id: smashTex
+        sourceItem: smashFx
+        hideSource: true
+        live: true
+        smooth: false
+        textureSize: Qt.size(overlay.smashCols, overlay.smashRows)
+        visible: smashFx.visible
+        x: overlay.shake.x; y: overlay.shake.y
+        width: smashFx.width; height: smashFx.height
     }
 
     // Region tracks only its item's own geometry, never a moving parent's, so mirror the viewport here.
@@ -556,7 +575,7 @@ PanelWindow {
     Item {
         id: speechAnchor
         x: frameBox.x
-        y: frameBox.y + (christmasHat.status === Loader.Ready && christmasHat.item?.visible ? Math.min(0, christmasHat.item.y) : 0)
+        y: frameBox.y + (accessory.status === Loader.Ready && accessory.item?.visible ? Math.min(0, accessory.item.y) : 0)
         width: frameBox.width
         height: frameBox.height
     }

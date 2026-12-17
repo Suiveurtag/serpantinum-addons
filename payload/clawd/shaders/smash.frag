@@ -1,6 +1,6 @@
 #version 440
 // Clawd's blast KO off a screen edge (ClawdSmash.qml), on his pixel grid, cel-shaded: the contact star, the jet blown
-// back into the screen (dark rim, crimson, his effort colour, orange, yellow, white core) with its crackling bolts, the
+// back into the screen (cel bands from a dark rim in to a white core, all in the hue of his effort, or fire without one) with its crackling bolts, the
 // fan of spikes, the shock rings, the sparks, then the smoke that lingers once the jet is gone.
 // Local frame: u runs from the exit point into the screen (uDir), v across it.
 // uTheme (js/effort.mjs smash()) picks the blast of his effort: 0 the one above; 1 xhigh, the same with two side jets, a
@@ -16,13 +16,14 @@ layout(std140, binding = 0) uniform buf {
     vec2 uSize;     // px
     vec2 uOrigin;   // exit point, px
     vec2 uDir;      // unit, into the screen
-    vec4 uColor;    // his effort colour (or his own orange)
+    vec4 uColor;    // the hue of his effort's blast (or his own orange)
     float uTime;    // s since the blast, < 0 before it
     float uPixel;   // his pixel, px: everything snaps to it
     float uSeed;    // 0..1, a different blast every time
     float uLow;     // reduced motion: a short glint only
     float uScale;   // blast size, 0.3 (just hard enough for a KO) to 1.2 (thrown as hard as it goes), more for the top efforts
     float uTheme;   // 0..6, see above
+    float uFire;    // 1 = no effort: his own fire, crimson to yellow
 };
 
 const float PI = 3.14159265;
@@ -85,6 +86,12 @@ vec3 cosmic(float k) {
     return mix(ctone(i), ctone(mod(i + 1.0, 4.0)), smoothstep(0.0, 1.0, fract(k)));
 }
 
+// uColor from its darkest shade (0) through itself (2) to nearly white (4)
+vec3 shadeOf(int i) {
+    vec3 c = uColor.rgb;
+    return i == 0 ? c * 0.16 : i == 1 ? c * 0.6 : i == 2 ? c : mix(c, vec3(1.0), i == 3 ? 0.35 : 0.72);
+}
+
 // smoke: rolls in after the jet, drifts up and away from the edge, lingers
 void smoke(inout vec4 acc, float wait) {
     for (int i = 0; i < 12; i++) {
@@ -102,6 +109,7 @@ void smoke(inout vec4 acc, float wait) {
         vec3 lo = vec3(0.24, 0.2, 0.28), mid = vec3(0.34, 0.3, 0.38), hi = vec3(0.62, 0.58, 0.64);
         if (uTheme > 1.5 && uTheme < 2.5) { hi = tone(mod(f, 6.0)); mid = hi * 0.82; lo = hi * vec3(0.62, 0.58, 0.72); hi = mix(hi, WHITE, 0.6); }
         else if (uTheme > 3.5 && uTheme < 4.5) { lo = vec3(0.45, 0.27, 0.10); mid = vec3(0.72, 0.48, 0.16); hi = vec3(1.0, 0.86, 0.48); }
+        else if (uTheme < 1.5 && uFire < 0.5) { lo = mix(shadeOf(0), vec3(0.2), 0.25); mid = mix(shadeOf(1), vec3(0.34), 0.3); hi = mix(shadeOf(3), vec3(0.62), 0.2); }
         over(acc, mix(mix(lo, mid, shade), hi, lit), body * 0.9 * min(1.0, (1.0 - k) * 2.2));
     }
 }
@@ -195,19 +203,21 @@ float jetWidth() { return size * (0.45 + 0.55 * ease(t / 0.05)) * jetDecay(); }
 
 // his own blast, and xhigh's: the same with a bit more
 void classicBlast(inout vec4 acc) {
-    vec3 player = mix(vec3(1.0, 0.38, 0.24), uColor.rgb, 0.55);  // slightly altered by his effort colour
+    bool fire = uFire > 0.5;
+    vec3 player = fire ? vec3(0.92, 0.43, 0.29) : shadeOf(2), white = fire ? WHITE : vec3(1.0);
+    vec3 ink = fire ? INK : shadeOf(0), deep = fire ? CRIMSON : shadeOf(1), warm = fire ? ORANGE : shadeOf(3), pale = fire ? YELLOW : shadeOf(4);
     bool more = uTheme > 0.5;
     float decay = jetDecay(), L = jetLength(), B = jetWidth();
-    over(acc, mix(WHITE, player, 0.3), 0.22 * exp(-t / 0.045));  // the hit's flash over the whole screen
+    over(acc, mix(white, player, fire ? 0.3 : 0.75), 0.26 * exp(-t / 0.045));  // the hit's flash over the whole screen
     smoke(acc, 0.14);
-    spikes(acc, player, CRIMSON, YELLOW, WHITE);
-    rings(acc, more ? 3 : 2, WHITE, YELLOW, uColor.rgb);
+    spikes(acc, player, deep, pale, white);
+    rings(acc, more ? 3 : 2, white, pale, uColor.rgb);
     if (more) {
-        vec3 side[6] = vec3[6](INK, uColor.rgb * 0.7, uColor.rgb, uColor.rgb, mix(uColor.rgb, WHITE, 0.6), WHITE);
+        vec3 side[6] = vec3[6](ink, uColor.rgb * 0.7, uColor.rgb, uColor.rgb, mix(uColor.rgb, white, 0.6), white);
         float grow = ease((t - 0.04) / 0.1);
         for (int i = 0; i < 2; i++) jet(acc, turn(uDir, i == 0 ? 0.48 : -0.48), L * 0.62 * grow + 1.0, B * 0.42 * grow, decay, uColor.rgb, side);
     }
-    vec3 cols[6] = vec3[6](INK, CRIMSON, player, ORANGE, YELLOW, WHITE);
+    vec3 cols[6] = vec3[6](ink, deep, player, warm, pale, white);
     jet(acc, uDir, L, B, decay, player, cols);
     if (more && B > uPixel * 2.0 && u > 0.0 && u < L) {
         // the helix: two strands in his colour winding round the jet, the far half of each turn hidden behind it
@@ -217,7 +227,7 @@ void classicBlast(inout vec4 acc) {
             if (cos(ph) < -0.15) continue;
             float d = abs(v - sin(ph) * B * 1.15 * profile(s)) * 0.8, w = size * 0.07 * (1.0 - 0.6 * s) + uPixel * 0.5;
             over(acc, uColor.rgb, fill(d - w * 1.6) * decay);
-            over(acc, WHITE, fill(d - w * 0.6) * decay);
+            over(acc, white, fill(d - w * 0.6) * decay);
         }
     }
 
@@ -234,11 +244,11 @@ void classicBlast(inout vec4 acc) {
             float d = abs(v - zig) / sqrt(1.0 + slope * slope);
             float th = max(1.5, uPixel * 0.75) * (1.0 - u / L);
             over(acc, player, fill(d - th * 2.5) * 0.8);
-            over(acc, WHITE, fill(d - th));
+            over(acc, white, fill(d - th));
         }
     }
-    sparks(acc, WHITE, YELLOW, CRIMSON, more ? uColor.rgb : player);
-    contact(acc, more ? uColor.rgb : CRIMSON, WHITE, YELLOW);
+    sparks(acc, white, pale, deep, more ? uColor.rgb : player);
+    contact(acc, more ? uColor.rgb : deep, white, pale);
 }
 
 // Claude max: the six light colours side by side in one long wavy jet, a rainbow arch growing out of the edge, confetti
@@ -309,8 +319,8 @@ void bolt(inout vec4 acc, vec2 q, vec2 d, float len, float seg, float amp, float
 
 // ultracode: no fire, lightning. Three strikes, each a trunk and forks across the screen, arcs crawling along the edge, orbs
 void lightningBlast(inout vec4 acc) {
-    vec3 col = uColor.rgb, deep = mix(col, vec3(0.16, 0.12, 0.5), 0.6), white = vec3(1.0);
-    over(acc, vec3(0.02, 0.02, 0.10), 0.42 * ease(t / 0.06) * (1.0 - ease((t - 0.75) / 0.6)));   // the sky darkens
+    vec3 col = uColor.rgb, deep = col * 0.35, white = vec3(1.0);
+    over(acc, col * 0.09, 0.42 * ease(t / 0.06) * (1.0 - ease((t - 0.75) / 0.6)));   // the sky darkens
     // the three strikes: their flash, then the bolts die down; re-drawn 14 times a second
     float since = t < 0.3 ? t : t < 0.62 ? t - 0.3 : t - 0.62;
     float volley = t < 0.3 ? 0.0 : t < 0.62 ? 1.0 : 2.0;

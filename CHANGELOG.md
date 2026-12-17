@@ -7,9 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- Clawd: throwing him off the screen now sets off a blast that matches his effort, with its own for max, ultracode, ultra and persistent, and a stronger one for xhigh.
+- Clawd: throwing him off the screen now sets off a blast that matches his effort, with its own for max, ultracode, ultra and persistent, and a stronger one for xhigh. Each level has its own colour, from the jet to the smoke.
+- Clawd: long activities when he is left alone. He cooks, plays a video game, gardens, paints, plays the guitar, works out, stacks cubes, knits, watches a film, stargazes, meditates, sweeps and camps, for about a minute each and never quite the same way.
 
 ### Changed
+- Clawd: changing to max, ultracode or ultra now charges up and detonates like Persistent, on a smaller scale, each with its own emblem: a rainbow sunburst, a `</>` of lightning, a golden crown, a spiral galaxy. Extra high gets a glint and three comets.
+- Clawd: he is busy with an activity about half of his free time, faster or slower with his speed setting, and picks one that suits the hour, the weather and how tired he is.
 - Settings open at once on the Banners tab: the banners are built in the background, top first, and fade in.
 - Lighter Christmas effects: the fireplace flames and sparks, the network panel’s garland bulbs and the banner’s fairy lights are each drawn by one GPU shader.
 

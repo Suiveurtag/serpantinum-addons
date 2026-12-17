@@ -1,13 +1,14 @@
 #version 440
 // The show when Clawd changes into an effort look (ClawdOverlay.qml, js/effort.mjs shift()), on his pixel grid, behind him.
-// Normal: a glow, shock rings in the new and the old colour, beams and pixel sparks; their number, reach and life grow
-// with uPower (low: one small ring; ultracode: a screen flash, four rings, a full sunburst, forty sparks).
-// Super (Codex "persistent"): the screen darkens and stardust spirals into him while he charges; at 0.9 s the
+// Normal (low to xhigh): a glow, shock rings in the new and the old colour, beams and pixel sparks; their number, reach
+// and life grow with uPower. xhigh adds a four-point glint opening out of him and three comets circling him.
+// Grand (max, ultracode, ultra; uBang > 0): a shorter, smaller super show around him. He charges, then at uBang it
+// detonates: flash, shock rings, beams, and an emblem blown out of him to uReach, by theme (uTheme = the look's mode):
+// 2 Claude max, a rainbow sunburst and confetti; 3 ultracode, a bolt from the sky and a </> of lightning; 4 Codex max, a
+// golden crown on turning rays, glints and coins; 5 Codex ultra, a spiral galaxy and a warp jump.
+// Super (Codex "persistent"): the screen darkens and stardust spirals into him while he charges; at uBang the
 // detonation: a white flash, a screen-wide infinity sign blown out of him with two comets racing round it, shock rings
 // in the infinity palette to the screen's edge, a turning sunburst, and stardust that twinkles as it drifts away.
-// Themed extras over the normal show (uTheme = the look's mode): 2 Claude max, rainbow rings and confetti; 3 ultracode,
-// lightning bolts re-struck around him and the screen flickering; 4 Codex max, golden glints popping and coins flung up;
-// 5 Codex ultra, stars sucked into him, then a warp jump: star streaks and a nebula ring.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {
@@ -23,12 +24,14 @@ layout(std140, binding = 0) uniform buf {
     float uPower;   // 0..1
     float uSuper;   // 1 = the infinity show
     float uRadius;  // his half-size, px
-    float uTheme;   // the look's mode: 2..5 add their own show
+    float uTheme;   // 1 xhigh, 2..5 the grand shows
+    float uBang;    // the detonation, s; 0 = a show without a charge
+    float uReach;   // the grand emblem's half-size, px
+    vec2 uAim;      // where the grand emblem settles, px: his centre, kept far enough from the screen's edges
 };
 
 const float PI = 3.14159265;
 const float TAU = 6.2831853;
-const float BANG = 0.9;   // the super show's detonation, s
 
 float hash1(float n) { return fract(sin(n * 127.1 + uSeed * 311.7) * 43758.5453); }
 float ease(float x) { x = clamp(x, 0.0, 1.0); return 1.0 - (1.0 - x) * (1.0 - x) * (1.0 - x); }
@@ -170,24 +173,13 @@ void goldShow(inout vec4 acc, vec2 g, vec2 p, float d, float t, float R, float r
     if (k < 1.0) over(acc, pale, fill(abs(d - (R + reach * ease(k))) - max(uPixel, R * 0.15 * (1.0 - k))) * (1.0 - k));
 }
 
-// Codex ultra: stars sucked into him, then the warp jump: streaks of starlight shooting out, a nebula ring
+// Codex ultra: the warp jump, streaks of starlight shooting out, and a nebula ring
 void spaceShow(inout vec4 acc, vec2 g, vec2 p, float d, float t, float R, float reach) {
     vec3 blue = vec3(0.43, 0.71, 1.0), violet = vec3(0.61, 0.48, 1.0), white = vec3(0.95, 0.97, 1.0);
-    if (t < 0.3) {
-        for (int i = 0; i < 18; i++) {
-            float f = float(i), h1 = hash1(f * 3.9 + 2.0), h2 = hash1(f * 1.3 + 9.0);
-            float k = t / 0.3;
-            vec2 at = uOrigin + vec2(cos(h1 * TAU), sin(h1 * TAU)) * mix(reach * (0.6 + 0.5 * h2), R * 0.5, k * k);
-            if (length(g - at) < uPixel * 0.9) over(acc, white, k);
-        }
-        over(acc, violet, 0.5 * (t / 0.3) * exp(-max(d - R * 0.4, 0.0) / (R * 0.4)));
-    }
-    float u = t - 0.28;
-    if (u < 0.0) return;
     float ang = atan(p.y, p.x);
     for (int i = 0; i < 40; i++) {
         float f = float(i), h1 = hash1(f * 2.53 + 1.0), h2 = hash1(f * 7.77 + 3.0), h3 = hash1(f * 4.41 + 5.0);
-        float k = (u - 0.08 * h3) / (0.45 + 0.4 * h2);
+        float k = (t - 0.08 * h3) / (0.45 + 0.4 * h2);
         if (k <= 0.0 || k >= 1.0) continue;
         vec2 dir = vec2(cos(h1 * TAU), sin(h1 * TAU));
         float head = R * 0.8 + reach * 1.2 * ease(k), tail = R * 0.8 + reach * 1.2 * ease(k - 0.18 - 0.2 * h2);
@@ -196,13 +188,36 @@ void spaceShow(inout vec4 acc, vec2 g, vec2 p, float d, float t, float R, float 
         over(acc, c, fill(sd - uPixel * (0.35 + 0.4 * h3)) * (1.0 - k));
     }
     // the nebula ring, its edge torn by noise
-    float k = u / 1.0;
+    float k = t / 1.0;
     if (k < 1.0) {
         float r = R + reach * 1.1 * ease(k);
         float tear = hash1(floor(ang * 10.0) + 3.0) * 0.5 + 0.5;
         float w = R * (0.2 + 0.4 * tear) * (1.0 - k);
         over(acc, mix(violet, blue, tear), fill(abs(d - r) - w) * 0.55 * (1.0 - k));
         over(acc, white, fill(abs(d - r) - uPixel * 0.5) * (1.0 - k));
+    }
+}
+
+// xhigh: a four-point glint opening out of him, and three comets circling him once as they leave
+void glintShow(inout vec4 acc, vec2 g, vec2 p, float t, float R, float reach, vec3 col) {
+    float k = (t - 0.04) / 0.75;
+    if (k > 0.0 && k < 1.0) {
+        float r = mix(R * 0.8, reach * 1.15, ease(k * 1.4)), fade = 1.0 - k * k;
+        float out4 = star(p, vec2(r * 1.25, r)), in4 = star(p, vec2(r * 1.25, r) * (0.55 + 0.4 * k));
+        if (out4 < 0.0) over(acc, in4 < 0.0 ? mix(col, vec3(1.0), 0.75) : col, (in4 < 0.0 ? 0.55 * (1.0 - k) : 0.9) * fade);
+    }
+    k = (t - 0.1) / 1.2;
+    if (k <= 0.0 || k >= 1.0) return;
+    for (int c = 0; c < 3; c++) {
+        for (int j = 0; j < 10; j++) {
+            float fj = float(j), kj = k - fj * 0.012;
+            float a = float(c) / 3.0 * TAU + uSeed * TAU + ease(kj) * TAU;
+            vec2 at = uOrigin + vec2(cos(a), sin(a) * 0.75) * (R * 1.15 + reach * 0.55 * ease(kj));
+            if (length(g - at) < R * 0.11 * (1.0 - fj / 10.0) + uPixel * 0.4) {
+                over(acc, j < 2 ? vec3(1.0) : col, (1.0 - k * k) * (1.0 - fj / 12.0));
+                break;
+            }
+        }
     }
 }
 
@@ -213,8 +228,6 @@ void normalShow(inout vec4 acc, vec2 g, float t) {
     float d = length(p);
     vec3 col = uColor.rgb, old = uFrom.rgb, white = vec3(1.0, 0.99, 0.95);
     float reach = R * (1.4 + 7.0 * P * P);
-    // the top efforts flash the whole screen
-    if (P > 0.6) over(acc, mix(col, white, 0.4), 0.2 * (P - 0.6) / 0.4 * exp(-t / 0.07));
     // a glow out of him
     over(acc, col, (0.25 + 0.5 * P) * exp(-max(d - R * 0.6, 0.0) / (R * (0.35 + 0.6 * P))) * exp(-t / (0.12 + 0.2 * P)));
     // the sunburst, from xhigh: more beams the higher
@@ -239,10 +252,7 @@ void normalShow(inout vec4 acc, vec2 g, float t) {
         vec3 c = i == 0 ? white : i == 2 ? old : col;
         over(acc, c, fill(abs(d - r) - w * 0.5) * (1.0 - k * k));
     }
-    if (uTheme > 1.5 && uTheme < 2.5) rainbowShow(acc, g, p, d, t, R, reach);
-    else if (uTheme > 2.5 && uTheme < 3.5) electricShow(acc, g, p, d, t, R, reach, col);
-    else if (uTheme > 3.5 && uTheme < 4.5) goldShow(acc, g, p, d, t, R, reach);
-    else if (uTheme > 4.5 && uTheme < 5.5) spaceShow(acc, g, p, d, t, R, reach);
+    if (uTheme > 0.5) glintShow(acc, g, p, t, R, reach, col);
     // pixel sparks flying out and falling, every fifth one a twinkling star
     float n = 6.0 + 34.0 * P;
     for (int i = 0; i < 40; i++) {
@@ -267,16 +277,200 @@ void normalShow(inout vec4 acc, vec2 g, float t) {
     }
 }
 
+// the grand shows' colours, k looping 0..1
+vec3 hue(float k) {
+    float w = 0.5 + 0.5 * sin(k * TAU);
+    if (uTheme < 2.5) return rainbow(k);
+    if (uTheme < 3.5) return mix(uColor.rgb, vec3(1.0), w * 0.6);
+    if (uTheme < 4.5) return mix(vec3(1.0, 0.76, 0.20), vec3(1.0, 0.95, 0.72), w);
+    return mix(vec3(0.43, 0.71, 1.0), vec3(0.66, 0.42, 1.0), w);
+}
+// a jagged line's sideways offset, -0.5..0.5, at x along it
+float jag(float x, float n) {
+    float i = floor(x);
+    return mix(hash1(i * 7.3 + n), hash1((i + 1.0) * 7.3 + n), fract(x)) - 0.5;
+}
+
+// the emblem: q from its centre, a its half-size, both px; u s since the detonation; fade 1..0
+void emblem(inout vec4 acc, vec2 q, float a, float u, float fade, float R) {
+    vec3 white = vec3(1.0, 0.99, 0.95);
+    float r = length(q);
+    if (uTheme < 2.5) {
+        // a sunburst of twelve uneven rays, turning, the rainbow flowing round it, and its echo further out
+        if (r > a * 1.45) return;
+        for (int j = 1; j >= 0; j--) {
+            float s = a * (j == 0 ? 1.0 : 1.18 + 0.2 * u), shown = j == 0 ? 1.0 : 0.3;
+            for (int i = 0; i < 12; i++) {
+                float f = float(i), an = f / 12.0 * TAU + u * 0.45 + (hash1(f * 3.3) - 0.5) * 0.16;
+                float len = s * (0.78 + 0.24 * hash1(f * 5.9 + 1.0) + 0.05 * sin(u * 9.0 + f * 2.0));
+                vec2 dir = vec2(cos(an), sin(an));
+                float x = dot(q, dir);
+                if (x < 0.0) continue;
+                float w = s * 0.062 * (1.0 - 0.45 * clamp(x / len, 0.0, 1.0));
+                float sd = segment(q, dir * s * 0.2, dir * len) - w;
+                over(acc, rainbow(f / 12.0 + u * 0.5), fill(sd) * fade * shown);
+                if (j == 0) over(acc, white, fill(sd + w * 0.68) * fade);
+            }
+        }
+    } else if (uTheme < 3.5) {
+        // </> drawn in lightning, re-struck 18 times a second
+        float n = floor(u * 18.0) * 3.1, cell = a * 0.13;
+        vec2 z = q + vec2(jag(q.y / cell, n), jag(q.x / cell, n + 40.0)) * a * 0.13;
+        vec2 m = vec2(abs(z.x), z.y);
+        float sd = min(segment(m, vec2(0.72, -0.56) * a, vec2(1.22, 0.0) * a), segment(m, vec2(1.22, 0.0) * a, vec2(0.72, 0.56) * a));
+        sd = min(sd, segment(z, vec2(0.26, -0.78) * a, vec2(-0.26, 0.78) * a));
+        float w = a * 0.035 + uPixel * 0.5, lit = fade * (0.75 + 0.25 * step(0.3, hash1(n)));
+        over(acc, uColor.rgb, exp(-max(sd, 0.0) / (a * 0.09)) * 0.45 * lit);
+        over(acc, uColor.rgb, fill(sd - w * 1.7) * lit);
+        over(acc, white, fill(sd - w * 0.7) * lit);
+    } else if (uTheme < 4.5) {
+        // turning rays of glory, and the crown over them
+        vec3 gold = vec3(1.0, 0.80, 0.26), deep = vec3(0.80, 0.50, 0.10), pale = vec3(1.0, 0.95, 0.72);
+        float ray = step(0.5, fract(atan(q.y, q.x) / TAU * 14.0 + u * 0.35));
+        over(acc, pale, ray * 0.28 * fade * (1.0 - smoothstep(a * 0.5, a * 1.5, r)));
+        vec2 c = q / a;
+        c.x /= 1.0 - 0.16 * c.y;
+        float x = abs(c.x), top = 0.12 - 0.62 * abs(x - 0.42) / 0.42;
+        float sd = max(max(x - 0.84, c.y - 0.5), (top - c.y) * 0.56) * a;
+        float balls = min(length(c - vec2(0.0, -0.56)), length(vec2(x, c.y) - vec2(0.84, -0.56))) * a - a * 0.085;
+        float line = a * 0.03 + uPixel * 0.5;
+        float shine = smoothstep(0.16, 0.0, abs(c.x + c.y * 0.5 - (u * 2.2 - 1.3)));
+        over(acc, mix(mix(deep, gold, clamp(0.7 - c.y * 0.6, 0.0, 1.0)), vec3(1.0), shine * 0.8), fill(sd) * 0.8 * fade);
+        over(acc, pale, fill(abs(sd + line) - line) * fade);
+        if (sd < 0.0) over(acc, deep, fill(abs(c.y - 0.2) * a - line * 0.6) * fade);
+        over(acc, mix(gold, vec3(1.0), shine), fill(balls) * fade);
+        float gem = min(abs(c.x) + abs(c.y - 0.35), abs(x - 0.45) + abs(c.y - 0.35)) * a - a * 0.085;
+        over(acc, abs(c.x) < 0.2 ? vec3(1.0, 0.35, 0.40) : vec3(0.40, 0.80, 1.0), fill(gem) * fade);
+    } else {
+        // a two-armed galaxy seen at a tilt, posterised, its stars twinkling, a bright core
+        vec2 c = vec2(q.x * 0.94 + q.y * 0.34, (q.y * 0.94 - q.x * 0.34) / 0.5) / (a * 1.3);
+        float rr = length(c);
+        if (rr < 1.0) {
+            float arm = 0.5 + 0.5 * cos(2.0 * atan(c.y, c.x) - 5.0 * log(rr + 0.06) + u * 4.5);
+            float body = floor((arm * arm * (1.0 - rr) * 1.5 + 0.5 * exp(-rr * 5.0)) * 6.0) / 6.0;
+            vec3 tint = mix(vec3(0.45, 0.72, 1.0), vec3(0.62, 0.30, 1.0), smoothstep(0.1, 0.8, rr));
+            over(acc, vec3(0.06, 0.04, 0.22), 0.55 * fade * (1.0 - smoothstep(0.55, 1.0, rr)));
+            over(acc, mix(tint, white, clamp(body - 0.55, 0.0, 1.0)), body * fade);
+            vec2 cell = floor(q / uPixel);
+            float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+            if (h > 0.975 - 0.03 * arm) over(acc, white, fade * (1.0 - rr) * (0.6 + 0.4 * sin(u * 14.0 + h * 900.0)) * 1.3);
+            over(acc, white, exp(-rr * 13.0) * 1.3 * fade);
+        }
+    }
+}
+
+void grandShow(inout vec4 acc, vec2 g, float t) {
+    float R = max(uRadius, 8.0), E = max(uReach, R);
+    vec2 p = g - uOrigin;
+    float d = length(p), u = t - uBang;
+    vec3 white = vec3(1.0, 0.99, 0.95);
+    bool electric = uTheme > 2.5 && uTheme < 3.5;
+
+    // the light dims around him only, melting into the desktop, and comes back after the blast
+    float near = 1.0 - smoothstep(E * 0.9, E * 2.3, d);
+    over(acc, vec3(0.03, 0.02, 0.08), 0.42 * near * ease(t / uBang) * (1.0 - ease((u - 0.5) / 1.1)) * smoothstep(R, R * 3.0, d));
+
+    if (u < 0.0) {
+        float c = t / uBang;
+        if (electric) {
+            // arcs snapping onto him from all around, more and more of them
+            float n = floor(t * 22.0);
+            for (int i = 0; i < 9; i++) {
+                float f = float(i);
+                if (hash1(n * 1.7 + f * 9.0) > 0.25 + 0.65 * c) continue;
+                float an = (f + hash1(n * 2.9 + f)) / 9.0 * TAU;
+                vec2 dir = vec2(cos(an), sin(an));
+                float x = dot(p, dir), len = E * (0.45 + 0.5 * hash1(n + f * 3.0));
+                if (x < R * 0.5 || x > len) continue;
+                float y = dot(p, vec2(-dir.y, dir.x)) - jag(x / (R * 0.45), n * 3.1 + f * 11.0) * R * 0.8;
+                over(acc, uColor.rgb, fill(abs(y) - uPixel * 1.6) * 0.7);
+                over(acc, white, fill(abs(y) - uPixel * 0.5));
+            }
+        } else {
+            // streaks of light spiralling into him
+            for (int i = 0; i < 30; i++) {
+                float f = float(i), h1 = hash1(f * 1.93 + 2.0), h2 = hash1(f * 4.37 + 7.0), h3 = hash1(f * 8.11 + 3.0);
+                float t0 = 0.4 * uBang * h3, k = (t - t0) / (uBang - t0);
+                if (k <= 0.0 || k >= 1.0) continue;
+                float r0 = E * (0.7 + 0.8 * h2), spin = 1.6 + 1.4 * h3, kb = max(0.0, k - 0.1);
+                float a1 = h1 * TAU + k * k * spin, a0 = h1 * TAU + kb * kb * spin;
+                vec2 at = vec2(cos(a1), sin(a1)) * mix(r0, R * 0.4, k * k), tail = vec2(cos(a0), sin(a0)) * mix(r0, R * 0.4, kb * kb);
+                float w = uPixel * (0.4 + 0.7 * h3);
+                over(acc, hue(h1 + t * 0.4), fill(segment(p, tail, at) - w) * smoothstep(0.0, 0.2, k));
+                over(acc, white, fill(length(p - at) - w * 1.2));
+            }
+        }
+        over(acc, hue(t), 0.75 * c * (0.75 + 0.25 * sin(t * (12.0 + 45.0 * c))) * exp(-max(d - R * 0.3, 0.0) / (R * (0.2 + 0.7 * c))));
+        float k = (t - uBang * 0.35) / (uBang * 0.6);
+        if (k > 0.0 && k < 1.0) over(acc, hue(t * 2.0), fill(abs(d - mix(R * 4.5, R * 0.8, k * k)) - uPixel) * k);
+        return;
+    }
+
+    // the blast's flash, around him
+    over(acc, mix(hue(0.1), white, 0.6), 0.75 * exp(-u / 0.09) * (1.0 - smoothstep(E * 0.8, E * 2.6, d)));
+    over(acc, hue(u), 0.35 * exp(-u / 0.35) * exp(-d / E));
+
+    // shock rings, a thick one then two echoes
+    for (int i = 0; i < 3; i++) {
+        float f = float(i), k = (u - 0.09 * f) / (0.8 + 0.15 * f);
+        if (k <= 0.0 || k >= 1.0) continue;
+        float r = R + E * (1.9 - 0.3 * f) * ease(k), w = max(uPixel, R * 0.34 * (1.0 - k));
+        vec3 c = uTheme < 2.5 ? rainbow(atan(p.y, p.x) / TAU + u + f * 0.3) : hue(f * 0.3 + u);
+        over(acc, c, fill(abs(d - r) - w * 0.5) * (1.0 - k));
+        over(acc, white, fill(abs(d - r) - w * 0.15) * (1.0 - k) * 0.8);
+    }
+    for (int i = 0; i < 16; i++) {
+        float f = float(i), h = hash1(f * 5.13 + 2.0), k = (u - 0.04 * h) / (0.5 + 0.3 * h);
+        if (k <= 0.0 || k >= 1.0) continue;
+        beam(acc, p, f / 16.0 * TAU + u * 0.4 + uSeed * TAU, k, E * (0.9 + 0.8 * h), R * 0.11, hue(f / 16.0));
+    }
+
+    // ultracode: the bolt that strikes him from the top of the screen
+    if (electric && u < 0.4 && g.y < uOrigin.y) {
+        float n = floor(u * 20.0) * 5.3, up = uOrigin.y - g.y;
+        float x = p.x - (jag(up / (R * 0.9), n) * 1.7 + jag(up / (R * 0.3), n + 9.0) * 0.5) * R * min(1.0, up / R);
+        float w = R * 0.13 * (1.0 - u / 0.4) + uPixel * 0.5;
+        over(acc, uColor.rgb, exp(-max(abs(x) - w, 0.0) / (R * 0.35)) * 0.5 * (1.0 - u / 0.4));
+        over(acc, uColor.rgb, fill(abs(x) - w * 2.0));
+        over(acc, white, fill(abs(x) - w));
+    }
+
+    float k = u / 1.7;
+    if (k < 1.0) {
+        // out of him with an overshoot, then it hangs there growing slowly
+        float o = min(u / 0.45, 1.0) - 1.0, grow = 1.0 + 2.4 * o * o * o + 1.4 * o * o;
+        emblem(acc, g - mix(uOrigin, uAim, ease(u / 0.4)), mix(R * 0.8, E * 0.95, grow) * (1.0 + 0.08 * k), u, 1.0 - smoothstep(0.55, 1.0, k), R);
+    }
+
+    if (uTheme < 2.5) rainbowShow(acc, g, p, d, u, R, E);
+    else if (electric) electricShow(acc, g, p, d, u, R, E, uColor.rgb);
+    else if (uTheme < 4.5) goldShow(acc, g, p, d, u, R, E);
+    else spaceShow(acc, g, p, d, u, R, E);
+
+    // sparks thrown out, then twinkling as they drift
+    for (int i = 0; i < 36; i++) {
+        float f = float(i), h1 = hash1(f * 2.71 + 9.0), h2 = hash1(f * 7.19 + 4.0), h3 = hash1(f * 3.33 + 1.0);
+        float ks = (u - 0.05 * h3) / (1.1 + 0.8 * h2);
+        if (ks <= 0.0 || ks >= 1.0) continue;
+        vec2 q = p - vec2(cos(h1 * TAU), sin(h1 * TAU)) * (R + E * (0.3 + 1.3 * h2) * ease(ks * 1.5)) - vec2(0.0, R * ks * ks);
+        float tw = 0.6 + 0.4 * sin(u * (12.0 + 10.0 * h3) + f), fade = (1.0 - ks) * tw * 1.5;
+        if (mod(f, 3.0) < 0.5) {
+            float r = R * (0.14 + 0.18 * h3) * (1.0 - 0.6 * ks) * tw;
+            if (r > 0.5 && star(q, vec2(r, r * 1.35)) < 0.0) over(acc, mix(hue(h1), white, 0.6), fade);
+        } else if (max(abs(q.x), abs(q.y)) < uPixel * (0.6 + 0.8 * h3)) over(acc, hue(h1 + u * 0.2), fade);
+    }
+}
+
 void superShow(inout vec4 acc, vec2 g, float t) {
     float R = max(uRadius, 8.0);
     vec2 p = g - uOrigin;
     float d = length(p);
     float S = length(uSize);
     vec3 white = vec3(1.0, 0.99, 0.95);
-    float u = t - BANG;
+    float u = t - uBang;
 
     // the screen dims around him while he charges, and lifts after the blast
-    float dark = 0.45 * ease(t / 0.8) * (1.0 - ease((t - BANG - 0.15) / 1.4));
+    float dark = 0.45 * ease(t / 0.8) * (1.0 - ease((t - uBang - 0.15) / 1.4));
     over(acc, vec3(0.03, 0.02, 0.10), dark * smoothstep(R * 1.5, R * 7.0, d));
 
     if (u < 0.05) {
@@ -284,7 +478,7 @@ void superShow(inout vec4 acc, vec2 g, float t) {
         for (int i = 0; i < 48; i++) {
             float f = float(i), h1 = hash1(f * 1.93 + 2.0), h2 = hash1(f * 4.37 + 7.0), h3 = hash1(f * 8.11 + 3.0);
             float t0 = 0.35 * h3;
-            float k = (t - t0) / (BANG - t0);
+            float k = (t - t0) / (uBang - t0);
             if (k <= 0.0 || k >= 1.0) continue;
             float r0 = S * (0.12 + 0.35 * h2);
             float spin = 2.5 + 2.0 * h3;
@@ -297,7 +491,7 @@ void superShow(inout vec4 acc, vec2 g, float t) {
             over(acc, white, fill(length(g - at) - w * 1.2));
         }
         // his core charging, pulsing faster
-        float c = ease(t / BANG);
+        float c = ease(t / uBang);
         over(acc, cosmic(t * 0.8), 0.75 * c * (0.75 + 0.25 * sin(t * (10.0 + 40.0 * c)))
              * exp(-max(d - R * 0.3, 0.0) / (R * (0.2 + 0.9 * c))));
         // two rings closing in on him
@@ -390,6 +584,7 @@ void main() {
     vec4 acc = vec4(0.0);
     if (uTime >= 0.0) {
         if (uSuper > 0.5) superShow(acc, g, uTime);
+        else if (uBang > 0.0) grandShow(acc, g, uTime);
         else normalShow(acc, g, uTime);
     }
     fragColor = acc * qt_Opacity;

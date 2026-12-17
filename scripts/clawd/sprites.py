@@ -32,6 +32,8 @@ An animation may set a grip = its contact point with the support, in frame pixel
 Specials (SPECIALS: a prop or a bigger canvas each: book, bike, broom, boat, carry, camp, content; reproduced from reference videos) keep their own
 header in frames/<anim>.txt (# comments, fps, loop, anchor X Y = the cell of his bottom centre in the first frame, pal C RRGGBB, then a blank line)
 and their own canvas: the manifest entry has w/h, and its grip = [anchor x, his feet row] (boat/broom: the bottom of the canvas).
+Long activities (activities/: cook, game, garden, paint, guitar, gym, tower, knit, movie, stars, zen, sweep) are specials drawn by code, not
+ASCII frames: same manifest entry, grip = [his middle, the bottom of the canvas].
 Usage: sprites.py [--check]  (--check exits 1 when payload/clawd/sprites differs from the frames)"""
 import io
 import json
@@ -40,6 +42,8 @@ import sys
 from pathlib import Path
 
 from PIL import Image
+
+from activities import PALETTE as ACTIVITY_PALETTE, STRIPS
 
 ROOT = Path(__file__).resolve().parents[2]
 FRAMES = Path(__file__).resolve().parent/'frames'
@@ -256,6 +260,13 @@ def build():
         manifest['animations'][name] = {'file': f'{name}.png', 'frames': len(blocks), 'fps': fps, 'loop': loop, 'w': w, 'h': h, 'grip': grip}
         if pal.get('#') == PALETTE['#']:
             manifest['animations'][name]['hat'] = hat_anchors(blocks)
+    palette = {'.': (0, 0, 0, 0), **{k: tuple(bytes.fromhex(v)) + (255,) for k, v in ACTIVITY_PALETTE.items()}}
+    for strip in STRIPS:
+        files[f'{strip.name}.png'] = png([f.g for f in strip.frames], strip.w, strip.h, palette)
+        manifest['animations'][strip.name] = {'file': f'{strip.name}.png', 'frames': len(strip.frames), 'fps': strip.fps, 'loop': strip.loop,
+                                              'w': strip.w, 'h': strip.h, 'grip': [strip.ax, strip.h]}
+        if any(f.head for f in strip.frames):
+            manifest['animations'][strip.name]['hat'] = [f.head for f in strip.frames]
     core = frames('antimatter', 49, 49, ANTIMATTER)
     files['antimatter.png'] = png(core, 49, 49, ANTIMATTER)
     manifest['antimatter'] = {'file': 'antimatter.png', 'frames': len(core), 'w': 49, 'h': 49}
@@ -272,6 +283,20 @@ def build():
     files['mushroom.png'] = png(cloud, 96, 96, MUSHROOM)
     manifest['mushroom'] = {'file': 'mushroom.png', 'frames': len(cloud), 'w': 96, 'h': 96}
     files['hand.png'], manifest['hand'] = hand()
+    # The ears start four rows above the head. Keep the whiskers outside his eyes.
+    files['catboy.png'] = png([[
+        '...kk.........kk...',
+        '...kpk.......kpk...',
+        '...kppk.....kppk...',
+        '...kpppk...kpppk...',
+        '...kkkkk...kkkkk...',
+        '...................',
+        'ww...............ww',
+        '..ww...........ww..',
+        'www.............www',
+    ]], 19, 9, {
+        '.': (0, 0, 0, 0), 'k': (55, 39, 57, 255), 'p': (255, 149, 170, 255), 'w': (255, 241, 218, 255),
+    })
     files['christmas-hat.png'] = png([[
         '.......rrrr..',
         '......rrRRrs.',

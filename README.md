@@ -245,7 +245,7 @@ Pixel companion for Claude Code, Codex, OpenCode and Hermes: a flat orange (`#D9
 | ultracode | sky blue `#9BF6FF`, lightning | ultra | nebula and shooting stars |
 | 2 sub-agents or more | "fake ultracode" in `#EB83FF` | persistent | infinity: galaxy, ∞ halo, endless comets |
 
-Thrown hard off a screen edge, he explodes in the style of his current effort: a bigger fire jet at xhigh, rainbow and confetti (Claude max), lightning (ultracode), gold coins (Codex max), a warp jump (ultra), a giant ∞ (persistent).
+Thrown hard off a screen edge, he explodes in the style and colour of his current effort: a bigger fire jet at xhigh, rainbow and confetti (Claude max), lightning (ultracode), gold coins (Codex max), a warp jump (ultra), a giant ∞ (persistent).
 
 The effort settings are per level and per agent, in the **effort** line of the card. Each level name is drawn letter by letter, cycling through its colours like a terminal.
 
@@ -304,7 +304,9 @@ The effort settings are per level and per agent, in the **effort** line of the c
 
 **Shaking**: shake him while dragging (quick back-and-forth) and he flails, eyes squeezed shut; stop and he hangs limp with rolling eyes and stars circling his head; drop him and he lands dizzy, wobbling (shaken hard: he plops on his bottom before getting up).
 
-**Animations**: 127 strips (17 of them idle fidgets, 34 working loops, 4 for being shaken) plus 32 idle "acts" (book, cheering, bike, carrying, broom, rowing, fishing, campfire, binoculars, photo, nap), played rarely on the ground, never twice in a row.
+**Activities**: left alone, he spends about half of his time on little stories of 35 to 95 s that vary each time: he cooks and eats his soup, plays a video game until he beats the boss, grows a flower, paints, plays the guitar, lifts weights, stacks cubes, knits a scarf, watches a 3D film, stargazes (at night), meditates, sweeps, camps. Shorter ones in between: book, cheering, bike, carrying, broom, rowing, fishing, campfire, binoculars, photo, nap. Not the last ones again, indoors when it rains, quiet ones when he is tired.
+
+**Animations**: 129 strips (17 of them idle fidgets, 34 working loops, 4 for being shaken) plus 145 for his activities.
 
 **IPC**
 - `clawd toggle`, `appear`, `hide`, `play <name>` (animations, scenes, dreams), `state` (debug JSON).
@@ -722,7 +724,7 @@ python3 scripts/clawd/sprites.py --check                  # Clawd sprites up to 
 | `scripts/build-capri-sounds.py` | Synthesises Capri's sounds as WAV |
 | `scripts/build-seasonal-shaders.py` | Recompiles the Halloween shaders (`.qsb`) |
 | `scripts/christmas/shaders.py` | Recompiles the Christmas shaders (lights, frost; `--check` verifies) |
-| `scripts/clawd/sprites.py` | Generates Clawd's sprites from ASCII images (`--check` verifies) |
+| `scripts/clawd/sprites.py` | Generates Clawd's sprites from ASCII images and from the activities drawn in `scripts/clawd/activities/` (`--check` verifies) |
 | `scripts/clawd/shaders.py` | Recompiles Clawd's shaders |
 | `scripts/clawd/codex_limits.py` | Reads Codex limits from local logs |
 | `scripts/clawd/verbs.py` | Reads the spinner verbs of the installed Claude Code |

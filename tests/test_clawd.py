@@ -42,6 +42,26 @@ ANIMATIONS += SHAKEN
 SHAKEN += ['drag_catch']  # lot 11: caught in mid-air (held like drag, same checks)
 ANIMATIONS += ['drag_catch', 'cry']
 SPECIALS = ['book_idle', 'book_blink', 'bike_ride', 'broom_fly', 'boat_idle', 'boat_row_in', 'boat_row', 'boat_row_out', 'boat_row_brief', 'boat_fish_in', 'boat_fish_wait', 'boat_fish_catch', 'boat_fish_out', 'boat_bino', 'carry_walk', 'camp_stand', 'camp_fire_build', 'camp_fire_burn', 'camp_fire_die', 'camp_binoc_raise', 'camp_binoc_look_right', 'camp_binoc_flip_left', 'camp_binoc_look_left', 'camp_binoc_lower', 'camp_camera_raise', 'camp_camera_shoot', 'camp_camera_away', 'camp_lie_down', 'camp_lie_idle', 'camp_stand_up', 'content_idle', 'content_bounce']  # the idle specials: own canvas (w, h) and grip
+# his long idle activities (scripts/clawd/activities): {activity: its strips}, in manifest order
+ACTIVITIES = {
+    'cook': 'in chop_1 chop_2 chop_3 stir taste salt serve eat end',
+    'game': 'in play boss lose win out',
+    'garden': 'in water_0 water_1 water_2 wait_0 wait_1 wait_2 sing sprout grow bloom_sun admire_sun out_sun bloom_tulip admire_tulip out_tulip',
+    'paint': 'in duck_1 duck_2 duck_3 duck_4 duck_look_1 duck_look_2 duck_done sunset_1 sunset_2 sunset_3 sunset_4 sunset_look_1 sunset_look_2 sunset_done'
+             ' self_1 self_2 self_3 self_4 self_look_1 self_look_2 self_done out',
+    'guitar': 'in play sing solo out',
+    'gym': 'in lift heavy pant swap fail drink flex',
+    'tower': 'in 1 2 3 4 5 6 wobble_4 wobble_6 fall_5 done',
+    'knit': 'in 1 fast_1 2 fast_2 3 count tug wear',
+    'movie': 'in watch laugh scare cry end',
+    'stars': 'in look shoot draw planet out',
+    'zen': 'in breathe tree rise float fall out',
+    'sweep': 'in go rest sneeze dance out',
+}
+ACTIVITIES = {name: [f'{name}_{strip}' for strip in strips.split()] for name, strips in ACTIVITIES.items()}
+ACTIVITY_LOOPS = {'cook_stir', 'game_play', 'game_boss', 'garden_wait_0', 'garden_wait_1', 'garden_wait_2', 'garden_admire_sun', 'garden_admire_tulip', 'guitar_play', 'guitar_sing', 'guitar_solo',
+                  'gym_pant', 'knit_1', 'knit_2', 'knit_3', 'movie_watch', 'stars_look', 'sweep_go', 'zen_breathe', 'zen_float'}
+SPECIALS += [strip for strips in ACTIVITIES.values() for strip in strips]
 ANIMATIONS += SPECIALS
 HOOKS = ROOT/'scripts/clawd/hooks.py'
 HOOK = ROOT/'scripts/clawd/hooks/clawd-hook.js'
@@ -51,6 +71,7 @@ CAPRI = {'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': 'node "/x/
                    'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': 'node "/x/capri-hook.js"'}]}]},
          'model': 'opus'}
 PALETTE = {(0, 0, 0, 0), (0xD9, 0x77, 0x57, 255), (0, 0, 0, 255), (0xF0, 0xEE, 0xE6, 255), (0xEC, 0x5B, 0x86, 255)}
+TEARS = PALETTE | {(0x8F, 0xD3, 0xFF, 255)}
 # the singularity poses heat him up to white, then show the violet void inside
 BLAST = PALETTE | {(0xE8, 0x94, 0x6C, 255), (0xF4, 0xB6, 0x8E, 255), (0xFC, 0xDD, 0xC2, 255), (255, 255, 255, 255), (0x6E, 0x3B, 0xFF, 255)}
 # the limit's nuclear variant, his corpse and his revival: red alarm, sweat, greys, dust, gold
@@ -142,7 +163,7 @@ class ClawdInstallTests(unittest.TestCase):
         copied = clawd.resources(PAYLOAD, qs)
         files = sorted(p for p in PAYLOAD.rglob('*') if p.is_file())
         names = {str(p.relative_to(PAYLOAD)) for p in files}
-        expected = ({line.split()[-1].removeprefix('clawd/') for line in clawd.TYPES} | {'sprites/clawd.json'} | {f'sprites/{a}.png' for a in ANIMATIONS + ['hand', 'antimatter', 'smoke', 'mushroom', 'orchestra', 'clone', 'gemini', 'christmas-hat']}
+        expected = ({line.split()[-1].removeprefix('clawd/') for line in clawd.TYPES} | {'sprites/clawd.json'} | {f'sprites/{a}.png' for a in ANIMATIONS + ['hand', 'antimatter', 'smoke', 'mushroom', 'orchestra', 'clone', 'gemini', 'christmas-hat', 'catboy']}
                     | {f'sprites/pirate_{p.name}' for p in (ROOT/'scripts/clawd/pirate').iterdir()}
                     | {'js/world.mjs', 'js/mind.mjs', 'js/beat.mjs', 'js/acts.mjs', 'js/dreams.mjs', 'js/effort.mjs', 'js/fidgets.mjs', 'shaders/manifest.json'} | {f'shaders/{n}.frag{q}' for n in SHADERS for q in ('', '.qsb')})
         self.assertEqual(names, expected)  # nothing stray gets installed
@@ -216,8 +237,12 @@ class ClawdSpriteTests(unittest.TestCase):
         for name, clip in manifest['animations'].items():
             with self.subTest(animation=name):
                 special = name in SPECIALS
-                self.assertIn(set(clip), ({'file', 'frames', 'fps', 'loop', 'w', 'h', 'grip'},) if special else ({'file', 'frames', 'fps', 'loop'}, {'file', 'frames', 'fps', 'loop', 'grip'}))
+                keys = set(clip) - {'hat'}
+                self.assertIn(keys, ({'file', 'frames', 'fps', 'loop', 'w', 'h', 'grip'},) if special else ({'file', 'frames', 'fps', 'loop'}, {'file', 'frames', 'fps', 'loop', 'grip'}))
                 cw, ch = (clip['w'], clip['h']) if special else (w, h)
+                if 'hat' in clip:  # where the Christmas hat sits, frame by frame: [his middle, the top row of his head], null = none
+                    self.assertEqual(len(clip['hat']), clip['frames'])
+                    self.assertTrue(all(a is None or 0 <= a[0] <= cw and 0 <= a[1] <= ch for a in clip['hat']), clip['hat'])
                 if 'grip' in clip:  # contact point with the support, frame px from the top-left
                     gx, gy = clip['grip']
                     self.assertTrue(0 <= gx <= cw and 0 <= gy <= ch, clip['grip'])
@@ -228,7 +253,7 @@ class ClawdSpriteTests(unittest.TestCase):
                     self.assertEqual(image.mode, 'RGBA')
                     self.assertEqual(image.size, (clip['frames'] * cw, ch))
                     if not special:
-                        self.assertLessEqual({c for _, c in image.getcolors(image.width * image.height)}, BLAST if name == 'explode' else LIMIT if name in ('nuke', 'dead', 'dead_land', 'revive', 'tada', 'recharge', 'conduct', 'surge') else SLEEPY if name in SLEEPY_CLIPS else PALETTE)
+                        self.assertLessEqual({c for _, c in image.getcolors(image.width * image.height)}, BLAST if name == 'explode' else LIMIT if name in ('nuke', 'dead', 'dead_land', 'revive', 'tada', 'recharge', 'conduct', 'surge') else SLEEPY if name in SLEEPY_CLIPS else TEARS if name == 'cry' else PALETTE)
         self.assertEqual({n for n, c in manifest['animations'].items() if c['loop']}, {'idle', 'walk', 'sit', 'sleep', 'drag', 'fall', 'work', 'alert', 'petpet', 'petpetheart',
                                                                                                'read', 'bash', 'search', 'web', 'task', 'todo',
                                                                                                'edit', 'edit_2', 'work_2', 'work_3', 'work_4', 'work_5', 'edit_3', 'read_3', 'bash_3', 'search_3', 'web_3', 'task_3', 'todo_3', 'read_2', 'bash_2', 'search_2', 'web_2', 'task_2', 'todo_2', 'sweat',
@@ -236,7 +261,7 @@ class ClawdSpriteTests(unittest.TestCase):
                                                                                                'climb', 'hang', 'shimmy', 'swing', 'dance', 'dance_2', 'drowsy', 'exhausted', 'umbrella', 'shiver', 'vibe', 'twirl', 'wiggle', 'breakdance',
                                                                                                'book_idle', 'bike_ride', 'broom_fly', 'boat_idle', 'boat_row', 'boat_fish_wait', 'carry_walk',
                                                                                                'camp_stand', 'camp_fire_burn', 'camp_binoc_look_right', 'camp_binoc_look_left', 'camp_lie_idle', 'content_idle', 'talk',
-                                                                                               'sleep_blanket', 'sleep_walk', 'drag_shake', 'drag_dizzy'} | set(FIDGETS_SIT) | set(WORK_LOT_9))
+                                                                                               'sleep_blanket', 'sleep_walk', 'drag_shake', 'drag_dizzy'} | set(FIDGETS_SIT) | set(WORK_LOT_9) | ACTIVITY_LOOPS)
         self.assertEqual(manifest['animations']['perch'].get('grip'), [10.5, 12])  # seated on the ledge, legs below it
         self.assertEqual(manifest['hand']['frames'], manifest['animations']['petpet']['frames'])  # the hand is frame-locked to him
 
@@ -276,6 +301,33 @@ class ClawdSpriteTests(unittest.TestCase):
             self.assertTrue(all(n in manifest for n in names) and f'{family}_{count + 1}' not in manifest, family)
             self.assertEqual({manifest[n]['loop'] for n in names}, {family not in ('think', 'happy')}, family)
             self.assertEqual(len({b''.join(f.tobytes() for f in frames(n)) for n in names}), count, family)
+
+    def test_activity_strips(self):
+        from PIL import Image
+        manifest = json.loads((SPRITES/'clawd.json').read_text())['animations']
+        body = (0xD9, 0x77, 0x57, 255)
+        alone = {(0, 0, 0, 0), body, (0xC3, 0x67, 0x48, 255), (0, 0, 0, 255)}  # him, his shade, his eyes
+        def frames(name):
+            clip = manifest[name]
+            with Image.open(SPRITES/clip['file']) as image:
+                strip = image.convert('RGBA')
+            return [strip.crop((clip['w'] * i, 0, clip['w'] * (i + 1), clip['h'])) for i in range(clip['frames'])]
+        def colors(frame):
+            return {c: n for n, c in frame.getcolors(frame.width * frame.height)}
+        for activity, strips in ACTIVITIES.items():
+            # one canvas and one contact point for all its strips: he does not jump from one to the next
+            self.assertEqual(len({(manifest[n]['w'], manifest[n]['h'], *manifest[n]['grip']) for n in strips}), 1, activity)
+            self.assertEqual(manifest[strips[0]]['grip'][1], manifest[strips[0]]['h'], activity)
+            for name in strips:
+                drawn = frames(name)
+                self.assertGreaterEqual(len({f.tobytes() for f in drawn}), 4, name)   # it moves
+                for i, frame in enumerate(drawn):
+                    self.assertGreaterEqual(colors(frame).get(body, 0), 60, f'{name} frame {i}')   # he is there, whatever stands in front of him
+            # his things come and go with him: alone on the first frame, and on the last of every ending
+            endings = [n for n in strips if not manifest[n]['loop'] and n.split('_')[1] in {'cook': ['end'], 'gym': ['flex'], 'tower': ['done'], 'knit': ['wear'], 'movie': ['end']}.get(activity, ['out'])]
+            self.assertTrue(endings, activity)
+            for name, frame in [(strips[0], frames(strips[0])[0])] + [(n, frames(n)[-1]) for n in endings]:
+                self.assertLessEqual(set(colors(frame)), alone, name)
 
     def test_shaken_lot_strips(self):
         from PIL import Image
@@ -1092,6 +1144,10 @@ console.log(JSON.stringify({type: 'turn.completed', usage: {input_tokens: 1, out
                 blast = blast.replace(line, '')
             self.assertEqual(blast.count('PanelWindow {'), 1)
             (fixture/'clawd/ClawdSingularity.qml').write_text(blast.replace('PanelWindow {', 'FloatingWindow {\n    implicitWidth: 1280; implicitHeight: 720'))
+            # the scenarios drive him step by step: no activity of his own accord in between
+            pet = (fixture/'clawd/ClawdPet.qml').read_text()
+            self.assertEqual(pet.count(' && Date.now() - actAt > actGap'), 1)
+            (fixture/'clawd/ClawdPet.qml').write_text(pet.replace(' && Date.now() - actAt > actGap', ' && false'))
             (fixture/'Shell.qml').write_text((ROOT/'tests/qml'/scenario).read_text())
             base = 'singleton Config 1.0 Config.qml\nsingleton Scaler 1.0 Scaler.qml\nsingleton I18n 1.0 I18n.qml\nsingleton ThemeBackend 1.0 ThemeBackend.qml\nsingleton Caching 1.0 Caching.qml\nsingleton Sounds 1.0 Sounds.qml\n'
             (fixture/'qmldir').write_text(clawd.patch_qmldir(base))
@@ -1103,10 +1159,12 @@ console.log(JSON.stringify({type: 'turn.completed', usage: {input_tokens: 1, out
                 for path, blob in christmas.resources(ROOT/'payload/christmas', fixture):
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(blob)
-                (fixture/'qmldir').write_text(christmas.patch_qmldir((fixture/'qmldir').read_text()))
+                (fixture/'Weather.qml').write_text('pragma Singleton\nimport QtQuick\nQtObject { property var data: null }\n')
+                (fixture/'qmldir').write_text(christmas.patch_qmldir((fixture/'qmldir').read_text()) + 'singleton Weather 1.0 Weather.qml\n')
             (fixture/'Config.qml').write_text('''pragma Singleton
 import QtQuick
 QtObject {
+    property bool dataReady: false
     property var rawSettings: ({})
     function getSetting(key, fallback) { return rawSettings[key] === undefined ? fallback : rawSettings[key]; }
     function setSetting(key, value) { const next = Object.assign({}, rawSettings); next[key] = value; rawSettings = next; }
@@ -1161,7 +1219,7 @@ QtObject {
                     (bindir/name).write_text(body)
                     (bindir/name).chmod(0o755)
                     env[key] = str(bindir/name)
-            process = subprocess.Popen(['quickshell', '-p', str(fixture/'Shell.qml')], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+            process = subprocess.Popen(['quickshell', '--log-rules', 'qml.debug=true', '-p', str(fixture/'Shell.qml')], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
             if scenario == 'clawd_runtime.qml':
                 threading.Thread(target=self.hook_when_listening, args=(runtime, env), daemon=True).start()
             try:
