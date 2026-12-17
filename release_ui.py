@@ -66,14 +66,17 @@ def patch_sidebar(text):
 
 
 def patch_about(text):
-    description = '                                visible: Updater.state === "available"\n                                    || Updater.state === "needs_system"\n                                    || Updater.state === "error"\n                                    || Updater.state === "external"'
-    replacement = '                                visible: Updater.state === "needs_system" || Updater.state === "error" || Updater.state === "external" // ' + MARK + ' shell update description'
+    # Serpantinum 2.7.3 nests the update column one level higher than the
+    # older AboutTab revision.  Keep the shell's available-state description
+    # hidden because the addons terminal button owns that state.
+    description = '                            visible: Updater.state === "available"\n                                || Updater.state === "needs_system"\n                                || Updater.state === "error"\n                                || Updater.state === "external"'
+    replacement = '                            visible: Updater.state === "needs_system" || Updater.state === "error" || Updater.state === "external" // ' + MARK + ' shell update description'
     if replacement not in text:
         if text.count(description) != 1:
             raise ValueError('About update description anchor changed')
         text = text.replace(description, replacement, 1)
-    update_anchor = '                            FillButton {\n                                visible: Updater.state === "ready"\n'
-    update_button = _block('                            ', 'shell update button', [
+    update_anchor = '                        FillButton {\n                            visible: Updater.state === "ready"\n'
+    update_button = _block('                        ', 'shell update button', [
         'FillButton {',
         '    visible: Updater.state === "available"',
         '    Layout.fillWidth: true',
@@ -220,6 +223,8 @@ def patch_drag_chip(text):
 def remove(text):
     text = text.replace('                                visible: Updater.state === "needs_system" || Updater.state === "error" || Updater.state === "external" // ' + MARK + ' shell update description',
                         '                                visible: Updater.state === "available"\n                                    || Updater.state === "needs_system"\n                                    || Updater.state === "error"\n                                    || Updater.state === "external"')
+    text = text.replace('                            visible: Updater.state === "needs_system" || Updater.state === "error" || Updater.state === "external" // ' + MARK + ' shell update description',
+                        '                            visible: Updater.state === "available"\n                                || Updater.state === "needs_system"\n                                || Updater.state === "error"\n                                || Updater.state === "external"')
     # Trees patched by 2.2.5 and older (Serpantinum 2.7.2 layout).
     text = text.replace('                            visible: Updater.state === "needs_system" // ' + MARK + ' shell update description',
                         '                            visible: Updater.state === "available"\n                                || Updater.state === "needs_system"')
