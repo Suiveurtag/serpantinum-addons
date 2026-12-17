@@ -1,6 +1,32 @@
 {
   "releases": [
     {
+      "version": "2.2.7",
+      "title": "a catboy, clawd",
+      "notes": [
+        {
+          "addon": "Clawd",
+          "text": "Left alone, he now cooks, paints, stargazes and much more"
+        },
+        {
+          "addon": "Clawd",
+          "text": "Throwing him off the screen sets off a blast that matches his effort"
+        },
+        {
+          "addon": "Clawd",
+          "text": "Max, ultracode and ultra charge up and detonate with their own emblem"
+        },
+        {
+          "addon": "All addons",
+          "text": "The Settings window can be dragged again from anywhere on it"
+        },
+        {
+          "addon": "All addons",
+          "text": "The lockscreen fingerprint icon stays visible while the reader starts"
+        }
+      ]
+    },
+    {
       "version": "2.2.6",
       "title": "Clawd goes all in on effort",
       "notes": [

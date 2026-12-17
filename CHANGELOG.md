@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.7] - 2026-12-17
+
+Needs Serpantinum 2.7.3.
+
 ### Added
 - Clawd: throwing him off the screen now sets off a blast that matches his effort, with its own for max, ultracode, ultra and persistent, and a stronger one for xhigh. Each level has its own colour, from the jet to the smoke.
 - Clawd: long activities when he is left alone. He cooks, plays a video game, gardens, paints, plays the guitar, works out, stacks cubes, knits, watches a film, stargazes, meditates, sweeps and camps, for about a minute each and never quite the same way.
@@ -15,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Clawd: he is busy with an activity about half of his free time, faster or slower with his speed setting, and picks one that suits the hour, the weather and how tired he is.
 - Settings open at once on the Banners tab: the banners are built in the background, top first, and fade in.
 - Lighter Christmas effects: the fireplace flames and sparks, the network panel’s garland bulbs and the banner’s fairy lights are each drawn by one GPU shader.
+- Clawd: his effort shows and auras are lighter on the GPU.
+
+### Fixed
+- The lockscreen fingerprint indicator stays visible while the fingerprint reader starts up.
+- The Settings window can be dragged again from anywhere on it, over its controls too.
+- The addons card in Settings → About shows again on Serpantinum 2.7.3.
 
 ### Removed
 - Retired the Mullvad DNS option and its obsolete resolver script.
