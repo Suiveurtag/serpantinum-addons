@@ -493,7 +493,7 @@ PanelWindow {
     readonly property bool smashHere: !!pet.smash && !!here && pet.smash.display === screen.name
     property real smashStart: 0         // ms, once the capture is in (or it gave up); 0 = still freezing
     readonly property real smashT: smashHere && smashStart ? Math.max(0, (fxNow - smashStart) / 1000) : -1
-    readonly property real shakeLife: 0.45
+    readonly property real shakeLife: pet.smash?.look?.shake ?? 0.45
     readonly property real shakeAmp: smashT >= 0 && smashT < shakeLife && !Clawd.lowMotion ? 15 * Math.pow(1 - smashT / shakeLife, 2) : 0
     readonly property point shake: Qt.point(Math.round(shakeAmp * Math.sin(smashT * 97)), Math.round(shakeAmp * 0.75 * Math.sin(smashT * 73 + 1.3)))
     Timer { id: smashArm; interval: 34; onTriggered: smashShot.armed = true }   // his last frame off the screen first
@@ -544,7 +544,8 @@ PanelWindow {
         seed: s ? s.at % 997 / 997 : 0
         power: s ? s.power : 0
         pixel: Clawd.scale
-        color: Clawd.displayedEffortStyle ? Clawd.displayedEffortStyle.color : "#D97757"
+        look: s ? s.look : null
+        color: s ? s.color : "#D97757"
     }
 
     // Region tracks only its item's own geometry, never a moving parent's, so mirror the viewport here.

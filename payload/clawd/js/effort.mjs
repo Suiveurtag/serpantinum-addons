@@ -70,6 +70,21 @@ export function shift(st) {
   return { power: p, super: false, theme, life: theme ? Math.max(1.7, 0.75 + 1.25 * p) : 0.55 + 1.05 * p, wipeFrom: 0, wipeTo: 0.2 + 0.3 * p };
 }
 
+// The blast when a throw sends him off the screen (ClawdSmash.qml, shaders/smash.frag): theme 0 his own, 1 xhigh's, a bit
+// more of the same, 2..6 the top looks' own (their mode); life in s, scale of the blast, shake = the camera's, in s.
+const BLASTS = {
+  1: { theme: 1, life: 1.35, scale: 1.08, shake: 0.5 },
+  2: { theme: 2, life: 1.95, scale: 1.1, shake: 0.5 },
+  3: { theme: 3, life: 1.5, scale: 1.15, shake: 0.65 },
+  4: { theme: 4, life: 1.95, scale: 1.1, shake: 0.55 },
+  5: { theme: 5, life: 2.0, scale: 1.15, shake: 0.6 },
+  6: { theme: 6, life: 2.9, scale: 1.2, shake: 0.7 },
+};
+export function smash(st) {
+  const theme = !st ? 0 : st.mode >= 2 ? st.mode : power(st) === RANK.xhigh ? 1 : 0;
+  return BLASTS[theme] || { theme: 0, life: 1.35, scale: 1, shake: 0.45 };
+}
+
 // Whether the style has particles around him (electric, gold, space, infinity).
 export function sparks(st) { return !!st && st.mode >= 3; }
 

@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Clawd: throwing him off the screen now sets off a blast that matches his effort, with its own for max, ultracode, ultra and persistent, and a stronger one for xhigh.
+
 ### Changed
 - Settings open at once on the Banners tab: the banners are built in the background, top first, and fade in.
 - Lighter Christmas effects: the fireplace flames and sparks, the network panel’s garland bulbs and the banner’s fairy lights are each drawn by one GPU shader.

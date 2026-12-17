@@ -8,11 +8,12 @@ ShaderEffect {
     property real oy: 0
     property real angle: 0              // rad, into the screen
     property color color: "#D97757"     // his effort colour tints the jet
+    property var look: null             // the blast of his effort {theme, life (s), scale, shake} (js/effort.mjs smash()); null = his own
     property bool reducedMotion: false
     property real pixel: 1
     property real seed: 0
     property real power: 0              // 0..1, how hard he was thrown: the blast is small at 0 and grows to full size
-    readonly property int life: reducedMotion ? 250 : 1350   // ms
+    readonly property int life: reducedMotion ? 250 : look ? Math.round(look.life * 1000) : 1350   // ms
     visible: t >= 0 && t * 1000 < life
 
     property size uSize: Qt.size(width, height)
@@ -22,7 +23,8 @@ ShaderEffect {
     property real uTime: t
     property real uPixel: pixel
     property real uSeed: seed
-    property real uScale: 0.3 + 0.9 * Math.max(0, Math.min(1, power))
+    property real uScale: (0.3 + 0.9 * Math.max(0, Math.min(1, power))) * (look ? look.scale : 1)
+    property real uTheme: look ? look.theme : 0
     property real uLow: reducedMotion ? 1 : 0
     fragmentShader: Qt.resolvedUrl("shaders/smash.frag.qsb")  // resolved here, not in the user's file
 }

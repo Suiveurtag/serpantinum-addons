@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { style, textColor, sparks, power, shift, RAINBOW, INFINITY } from '../../payload/clawd/js/effort.mjs';
+import { style, textColor, sparks, power, shift, smash, RAINBOW, INFINITY } from '../../payload/clawd/js/effort.mjs';
 
 // Claude: the surge helpers' colours
 assert.deepEqual(style('claude', 'low', 0), { mode: 0, color: '#FFC107' });
@@ -65,4 +65,12 @@ assert.equal(shift(style('claude', 'ultracode', 0)).theme, 3);
 assert.equal(shift(style('claude', 'medium', 2)).theme, 3);
 assert.equal(shift(style('codex', 'max', 0)).theme, 4);
 assert.equal(shift(style('codex', 'ultra', 0)).theme, 5);
+// the blast off a screen edge: his own up to high, a bit more at xhigh, one of their own for the top efforts
+const blasts = [[null, 0], [style('claude', 'low', 0), 0], [style('claude', 'high', 0), 0], [style('codex', 'high', 0), 0],
+  [style('claude', 'xhigh', 0), 1], [style('codex', 'xhigh', 0), 1], [style('claude', 'max', 0), 2], [style('claude', 'ultracode', 0), 3],
+  [style('claude', 'medium', 2), 3], [style('codex', 'max', 0), 4], [style('codex', 'ultra', 0), 5], [style('codex', 'persistent', 0), 6]];
+for (const [st, theme] of blasts) {
+  assert.equal(smash(st).theme, theme);
+  assert.ok(smash(st).life > smash(st).shake && smash(st).scale >= 1);
+}
 console.log('CLAWD_EFFORT_PASS');

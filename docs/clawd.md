@@ -194,6 +194,20 @@ keeps the flat colour and drops the motion.
 | ultracode | sky blue `#9BF6FF`, crackling white, a bolt sweeping through him, flashes, lightning with forks and sparks around him | | ultra | space: a violet-blue nebula with parallax stars and a shooting star on him, stars and shooting stars around |
 | 2+ sub-agents working | "fake ultracode": the same lightning in `#EB83FF` | | persistent (past ultra) | infinity: a galaxy turning in him, two comets chasing each other along an endless figure eight across his body with a flash where they cross; around him a glowing ∞ halo over his head, its colours (cyan, violet, pink, pale gold) flowing round it and two comets racing on it, rings of light leaving him, stardust spiralling in, little ∞ signs rising at his sides |
 
+A throw fast enough (over 1300 px/s) off a screen edge with no screen beyond ends in a blast (`ClawdSmash.qml`,
+`shaders/smash.frag`), bigger the harder he was thrown, and he comes back once it is over. It follows his look at that moment
+(`smash()` in `js/effort.mjs`), so it needs a session at work:
+
+| Look | Blast |
+|---|---|
+| none, low to high | the fire jet, tinted by his colour |
+| xhigh / extra high | the same, with two side jets, a helix round the jet and a third ring, all in his colour |
+| Claude max | a wavy rainbow jet, a rainbow arch out of the edge, confetti |
+| ultracode (fake one too) | the screen darkens, three lightning strikes with forks, arcs along the screen edge, ball lightning |
+| Codex max | sun rays, a gold jet, coins that bounce on the floor, glints |
+| ultra | the stars fall into the hole he left, then a warp jump, a nebula and small planets |
+| persistent | an ∞ sign blown out of the edge, comets racing on it, until it folds into its centre and pops |
+
 Claude's effort comes from the status line (`effort.level`); Codex's from the `turn_context` lines of its rollout, read by
 `clawd-hook.js` (the effort word only).
 

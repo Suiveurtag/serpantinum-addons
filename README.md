@@ -245,6 +245,8 @@ Pixel companion for Claude Code, Codex, OpenCode and Hermes: a flat orange (`#D9
 | ultracode | sky blue `#9BF6FF`, lightning | ultra | nebula and shooting stars |
 | 2 sub-agents or more | "fake ultracode" in `#EB83FF` | persistent | infinity: galaxy, ∞ halo, endless comets |
 
+Thrown hard off a screen edge, he explodes in the style of his current effort: a bigger fire jet at xhigh, rainbow and confetti (Claude max), lightning (ultracode), gold coins (Codex max), a warp jump (ultra), a giant ∞ (persistent).
+
 The effort settings are per level and per agent, in the **effort** line of the card. Each level name is drawn letter by letter, cycling through its colours like a terminal.
 
 **Thoughts (bubble above his head)**

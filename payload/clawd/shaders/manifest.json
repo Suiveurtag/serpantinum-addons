@@ -44,8 +44,8 @@
     "package_sha256": "3b9a6ff48ed5c9baefb1d2811d444de1fc7f46013cce8dc7d5a960572cba5434"
   },
   "smash": {
-    "source_sha256": "3a04279995129abed37440abe87084a4e8802d963d3d6630d086376b4fc46563",
-    "package_sha256": "2417eb5f2eb6ffedd221de7c7c702050c95aeb1513bfbb5282e00c40c4d85fc8"
+    "source_sha256": "ab61d7ed4ea124d95e0b0e52ffba3251e33ae5d5a8818a9ee76b3d5adb47af04",
+    "package_sha256": "c3a64eef6438f5c4bad64136d4295fcc42f0fda3ffac649b792a3b7249850d59"
   },
   "surge": {
     "source_sha256": "01363618c3d2a51e5205c5023700fe15dd5ec0a5a93fc9da698fb4a1ba392570",

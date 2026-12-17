@@ -117,7 +117,7 @@ Item {
     property real slide: 0
     property real handVy: 0  // the vertical speed the hand gave him, air drag only (gravity's share never makes smoke)
     // Throw effects the overlays draw: puffs = smoke / dust {x, y, t, s, dx, dy} (global px, ms, size, drift px/s);
-    // smash = the blast KO {x, y, angle (rad, into the screen), at (ms), display, power 0..1} when a throw sends him off a screen edge.
+    // smash = the blast KO {x, y, angle (rad, into the screen), at (ms), display, power 0..1, color and look: his effort's (js/effort.mjs smash())} when a throw sends him off a screen edge.
     property var puffs: []
     property real puffAt: 0
     property var smash: null
@@ -493,10 +493,12 @@ Item {
     function blastKo(d, c) {
         const v = Math.hypot(throwVx, vy), ux = throwVx / v, uy = vy / v;
         const ex = Math.max(d.x, Math.min(d.x + d.w, c.x + ux * width / 2)), ey = Math.max(d.y, Math.min(d.y + d.h, c.y - height / 2 + uy * height / 2));
-        smash = { x: ex, y: ey, angle: Math.atan2(-uy, -ux), at: Date.now(), display: d.id,
+        const st = Clawd.displayedEffortStyle, look = Clawd.effortSmash(st);  // kept for the whole blast, even if the turn ends meanwhile
+        smash = { x: ex, y: ey, angle: Math.atan2(-uy, -ux), at: Date.now(), display: d.id, look, color: st ? st.color : "#D97757",
             power: Math.max(0, Math.min(1, (v - 1300) / 2700)) };  // 0 at the KO threshold, 1 from 4000 px/s: the blast grows with it
         support = null; hop = null; fallTarget = null; target = null; intent = null;
         enter("ko", "fall");
+        koTimer.interval = look.life * 1000 + 220;  // the hit freeze (160 at most), then the blast
         koTimer.restart();
     }
     function respawn() {
