@@ -33,7 +33,7 @@ ShellRoot {
                 break;
             case 1:
                 if (!wait(Clawd.instances === Quickshell.screens.length && Clawd.manifest && host.pet, "one overlay per screen")) break;
-                expect(!!Clawd.manifest.animations.explode && Object.keys(Clawd.manifest.animations).length === 274 && Clawd.manifest.frame.w === 21, "manifest loaded");
+                expect(!!Clawd.manifest.animations.explode && Object.keys(Clawd.manifest.animations).length === 288 && Clawd.manifest.frame.w === 21, "manifest loaded");
                 expect(p.mode === "spawn" && Clawd.screenName === Quickshell.screens[0].name, "spawns on a screen");
                 expect(Math.abs(p.y - floorY()) < 1 && p.height === Clawd.manifest.frame.h * 4, "spawn on the floor at x4");
                 break;
@@ -95,6 +95,23 @@ ShellRoot {
                     expect(p.mode === "drag" && p.animation === "drag", "the catch swing settles into drag");
                     p.release(p.x + 10, p.y + 10);
                     expect(p.mode === "fall" && !p.grab, "let go: falls again");
+                    // thrown: a style of his own, flat against an edge, then panicked; the pause at the top; a ball bounces, then rolls
+                    p.launch(900, -300);
+                    expect(p.mode === "fall" && p.style !== "" && p.animation === p.airClip() && p.throwVx === 900, "thrown: " + p.style);
+                    p.style = "joy";
+                    p.rebound(true);
+                    expect(p.animation === "wall_splat" && !p.mirrored && p.stuckUntil > Date.now() && p.throwVx < 0, "flat against the right edge");
+                    p.next();
+                    expect(p.mode === "fall" && p.animation === "fly_flail" && p.mirrored, "peels off panicked, going left");
+                    p.y = 50;
+                    for (let i = 0; i < 100 && p.animation !== "fly_apex"; i++) { p.style = "joy"; p.crest(); }
+                    expect(p.mode === "fall" && p.animation === "fly_apex" && p.style === "flail", "looks down at the top");
+                    p.style = "ball";
+                    const floor = { id: "floor:" + p.here.id, kind: "floor", x: p.here.x, y: p.here.floor, w: p.here.w, display: p.here.id };
+                    for (let i = 0; i < 3; i++) { p.vy = 1500; p.settle(floor, p.contact().x); expect(p.mode === "fall" && p.vy < 0 && p.bounces === i + 1, "a ball bounces"); }
+                    p.vy = 1500;
+                    p.settle(floor, p.contact().x);
+                    expect(p.mode === "land" && ["land_roll", "land_tada"].indexOf(p.animation) >= 0 && p.style === "", "then lands his own way: " + p.animation);
                     step--;
                     break;
                 }

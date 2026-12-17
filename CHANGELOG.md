@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Clawd: eight ways to fly when you throw him: superhero, cannonball, cartwheel, panicked, delighted, swimming, lounging or tumbling, depending on the speed. He flattens against the screen edges, bounces when he is a ball, may panic at the top, and has five new landings.
+
 ## [2.2.7] - 2026-12-17
 
 Needs Serpantinum 2.7.3.

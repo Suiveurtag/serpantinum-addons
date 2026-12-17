@@ -306,7 +306,7 @@ The effort settings are per level and per agent, in the **effort** line of the c
 
 **Activities**: left alone, he spends about half of his time on little stories of 35 to 95 s that vary each time: he cooks and eats his soup, plays a video game until he beats the boss, grows a flower, paints, plays the guitar, lifts weights, stacks cubes, knits a scarf, watches a 3D film, stargazes (at night), meditates, sweeps, camps. Shorter ones in between: book, cheering, bike, carrying, broom, rowing, fishing, campfire, binoculars, photo, nap. Not the last ones again, indoors when it rains, quiet ones when he is tired.
 
-**Animations**: 129 strips (17 of them idle fidgets, 34 working loops, 4 for being shaken) plus 145 for his activities.
+**Animations**: 143 strips (17 of them idle fidgets, 34 working loops, 4 for being shaken, 14 for being thrown) plus 145 for his activities.
 
 **IPC**
 - `clawd toggle`, `appear`, `hide`, `play <name>` (animations, scenes, dreams), `state` (debug JSON).

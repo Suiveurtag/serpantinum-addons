@@ -41,6 +41,10 @@ SHAKEN = ['drag_shake', 'drag_dizzy', 'dizzy', 'dizzy_fall']  # lot 10: shaken w
 ANIMATIONS += SHAKEN
 SHAKEN += ['drag_catch']  # lot 11: caught in mid-air (held like drag, same checks)
 ANIMATIONS += ['drag_catch', 'cry']
+# lot 13: thrown (js/flights.mjs): poses in the air, the pause at the top, flat against a wall, the landings
+FLYING = ['fly_super', 'fly_flail', 'fly_joy', 'fly_ball', 'fly_star', 'fly_swim', 'fly_chill']
+LANDINGS = ['land_face', 'land_sit', 'land_tada', 'land_hero', 'land_roll']
+ANIMATIONS += FLYING + ['fly_apex', 'wall_splat'] + LANDINGS
 SPECIALS = ['book_idle', 'book_blink', 'bike_ride', 'broom_fly', 'boat_idle', 'boat_row_in', 'boat_row', 'boat_row_out', 'boat_row_brief', 'boat_fish_in', 'boat_fish_wait', 'boat_fish_catch', 'boat_fish_out', 'boat_bino', 'carry_walk', 'camp_stand', 'camp_fire_build', 'camp_fire_burn', 'camp_fire_die', 'camp_binoc_raise', 'camp_binoc_look_right', 'camp_binoc_flip_left', 'camp_binoc_look_left', 'camp_binoc_lower', 'camp_camera_raise', 'camp_camera_shoot', 'camp_camera_away', 'camp_lie_down', 'camp_lie_idle', 'camp_stand_up', 'content_idle', 'content_bounce']  # the idle specials: own canvas (w, h) and grip
 # his long idle activities (scripts/clawd/activities): {activity: its strips}, in manifest order
 ACTIVITIES = {
@@ -150,10 +154,6 @@ class ClawdPatchTests(unittest.TestCase):
         self.assertEqual(host.count('IpcHandler'), 1)
         self.assertIn('target: "clawd"', host)
 
-
-class ClawdInstallTests(unittest.TestCase):
-    def test_without_clawd_flag_parses(self):
-        result = subprocess.run([sys.executable, str(ROOT/'install.py'), '--without-clawd', '--help'], capture_output=True, text=True, timeout=20)
     def test_effort_simulation_is_local_and_clearable(self):
         clawd_qml = (PAYLOAD/'Clawd.qml').read_text()
         command = (ROOT/'scripts/clawd-effort').read_text()
@@ -165,6 +165,10 @@ class ClawdInstallTests(unittest.TestCase):
         self.assertIn('signal.signal(signal.SIGINT, stop)', command)
         self.assertIn('["effortFor", agent, level]', command)
 
+
+class ClawdInstallTests(unittest.TestCase):
+    def test_without_clawd_flag_parses(self):
+        result = subprocess.run([sys.executable, str(ROOT/'install.py'), '--without-clawd', '--help'], capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('--without-clawd', result.stdout)
         self.assertIn('without_clawd=args.without_clawd', (ROOT/'install.py').read_text())
@@ -176,7 +180,7 @@ class ClawdInstallTests(unittest.TestCase):
         names = {str(p.relative_to(PAYLOAD)) for p in files}
         expected = ({line.split()[-1].removeprefix('clawd/') for line in clawd.TYPES} | {'sprites/clawd.json'} | {f'sprites/{a}.png' for a in ANIMATIONS + ['hand', 'antimatter', 'smoke', 'mushroom', 'orchestra', 'clone', 'gemini', 'christmas-hat', 'catboy']}
                     | {f'sprites/pirate_{p.name}' for p in (ROOT/'scripts/clawd/pirate').iterdir()}
-                    | {'js/world.mjs', 'js/mind.mjs', 'js/beat.mjs', 'js/acts.mjs', 'js/dreams.mjs', 'js/effort.mjs', 'js/fidgets.mjs', 'shaders/manifest.json'} | {f'shaders/{n}.frag{q}' for n in SHADERS for q in ('', '.qsb')})
+                    | {'js/world.mjs', 'js/mind.mjs', 'js/beat.mjs', 'js/acts.mjs', 'js/dreams.mjs', 'js/effort.mjs', 'js/fidgets.mjs', 'js/flights.mjs', 'shaders/manifest.json'} | {f'shaders/{n}.frag{q}' for n in SHADERS for q in ('', '.qsb')})
         self.assertEqual(names, expected)  # nothing stray gets installed
         self.assertEqual(len(copied), len(files))
         hashed = {}
@@ -272,7 +276,7 @@ class ClawdSpriteTests(unittest.TestCase):
                                                                                                'climb', 'hang', 'shimmy', 'swing', 'dance', 'dance_2', 'drowsy', 'exhausted', 'umbrella', 'shiver', 'vibe', 'twirl', 'wiggle', 'breakdance',
                                                                                                'book_idle', 'bike_ride', 'broom_fly', 'boat_idle', 'boat_row', 'boat_fish_wait', 'carry_walk',
                                                                                                'camp_stand', 'camp_fire_burn', 'camp_binoc_look_right', 'camp_binoc_look_left', 'camp_lie_idle', 'content_idle', 'talk',
-                                                                                               'sleep_blanket', 'sleep_walk', 'drag_shake', 'drag_dizzy'} | set(FIDGETS_SIT) | set(WORK_LOT_9) | ACTIVITY_LOOPS)
+                                                                                               'sleep_blanket', 'sleep_walk', 'drag_shake', 'drag_dizzy'} | set(FLYING) | set(FIDGETS_SIT) | set(WORK_LOT_9) | ACTIVITY_LOOPS)
         self.assertEqual(manifest['animations']['perch'].get('grip'), [10.5, 12])  # seated on the ledge, legs below it
         self.assertEqual(manifest['hand']['frames'], manifest['animations']['petpet']['frames'])  # the hand is frame-locked to him
 
@@ -379,6 +383,25 @@ class ClawdSpriteTests(unittest.TestCase):
         drag = frames('drag')[0].tobytes()
         self.assertFalse(manifest['drag_catch']['loop'])
         self.assertEqual(frames('drag_catch')[-1].tobytes(), drag)   # the swing settles into drag: no jump when its loop takes over
+
+    def test_thrown_lot_strips(self):
+        from PIL import Image
+        manifest = json.loads((SPRITES/'clawd.json').read_text())['animations']
+        def frames(name):
+            with Image.open(SPRITES/f'{name}.png') as image:
+                strip = image.convert('RGBA')
+            return [strip.crop((21 * i, 0, 21 * (i + 1), 14)) for i in range(manifest[name]['frames'])]
+        idle = frames('idle')[0].tobytes()
+        for name in FLYING + ['fly_apex', 'wall_splat'] + LANDINGS:
+            self.assertNotIn('grip', manifest[name], name)
+            self.assertGreaterEqual(len({f.tobytes() for f in frames(name)}), 4, name)
+        for name in LANDINGS:
+            strip = frames(name)
+            self.assertEqual(strip[-1].tobytes(), idle, name)   # hands back to idle: no jump
+            for i, frame in enumerate(strip):
+                self.assertTrue(any(frame.getpixel((x, 13))[3] for x in range(21)), f'{name} frame {i} is off the floor')
+        for i, frame in enumerate(frames('wall_splat')):   # the wall is on the canvas's right edge
+            self.assertGreaterEqual(sum(frame.getpixel((20, y))[3] > 0 for y in range(14)), 8, f'wall_splat frame {i}')
 
     def test_sleep_lot_strips(self):
         from PIL import Image, ImageOps
@@ -848,6 +871,9 @@ class ClawdJsTests(unittest.TestCase):
 
     def test_idle_fidgets_pools(self):
         self.node('fidgets.mjs', 'CLAWD_FIDGETS_PASS')
+
+    def test_throw_styles(self):
+        self.node('flights.mjs', 'CLAWD_FLIGHTS_PASS')
 
     def test_dreams_registry_and_sleep_events(self):
         self.node('dreams.mjs', 'CLAWD_DREAMS_PASS')

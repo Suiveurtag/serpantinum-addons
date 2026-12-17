@@ -8,6 +8,7 @@ import "js/mind.mjs" as Mind
 import "js/acts.mjs" as Acts
 import "js/dreams.mjs" as Dreams
 import "js/fidgets.mjs" as Fidgets
+import "js/flights.mjs" as Flights
 
 // Clawd himself, in global logical pixels: x/y is his top-left corner, every ClawdOverlay draws him from here.
 // mode: spawn, idle, walk, turn, sit, sleep, drag, fall, land, play, work (an agent session is busy: Clawd.activity,
@@ -21,6 +22,8 @@ import "js/fidgets.mjs" as Fidgets
 // `asleep` is true for all four.
 // Shaken while dragged (shook: quick back-and-forth on either axis): drag_shake, then drag_dizzy once the hand stops (back to drag
 // after 3 s); the drop lands on `dizzy` (or `dizzy_fall` after a hard shake) instead of land.
+// Thrown (launch): a style from js/flights.mjs sets his pose in the air, how he turns, whether he bounces, and his landing;
+// he flattens against a screen edge for a moment (wall_splat), and may stop at the top to look down (fly_apex).
 // act (an idle activity on the floor: he cooks, plays a video game, gardens, reads... a sequence of strips on their own canvas, js/acts.mjs).
 // Idle fidgets (js/fidgets.mjs) are plain strips played in his resting modes: a one-shot in idle or perch (yawn, stretch, bubble, butterfly...),
 // a seated loop in sit (sit_sway, sit_gaze); they end like a blink does, back in his resting pose.
@@ -118,6 +121,13 @@ Item {
     property real spin: 0
     property real spinV: 0
     property real slide: 0
+    property string style: ""        // his style in this throw (js/flights.mjs), "" = a plain fall
+    property string lastStyle: ""    // the previous throw's, and its landing: not twice in a row
+    property string lastLanding: ""
+    property real flewAt: 0          // ms when the throw began
+    property int bounces: 0          // off the ground so far
+    property bool topped: false      // the top of this throw is behind him
+    property real stuckUntil: 0      // ms: flat against a screen edge until then
     property real handVy: 0  // the vertical speed the hand gave him, air drag only (gravity's share never makes smoke)
     // Throw effects the overlays draw: puffs = smoke / dust {x, y, t, s, dx, dy} (global px, ms, size, drift px/s);
     // smash = the blast KO {x, y, angle (rad, into the screen), at (ms), display, power 0..1, look: his effort's (js/effort.mjs smash())} when a throw sends him off a screen edge.
@@ -187,7 +197,7 @@ Item {
         if (blasting || dead && ["corpse", "dead", "revive", "carried"].indexOf(m) < 0) return;
         if (["sleep", "dream", "nightmare", "sleepwalk"].indexOf(m) < 0) dreamAbort();
         groggy = "";
-        if (m !== "fall") { dizzy = ""; throwVx = 0; spin = 0; spinV = 0; handVy = 0; }
+        if (m !== "fall") { dizzy = ""; throwVx = 0; spin = 0; spinV = 0; handVy = 0; style = ""; stuckUntil = 0; }
         slide = 0;
         const name = clipName(anim), was = grip(animation, mirrored);
         if (m !== "act" && act) actOver();
@@ -225,7 +235,7 @@ Item {
         if (mode === "drag" && grab && grab.moved) { if (animation === "drag_catch") enter("drag", "drag"); return; }  // caught: the swing settles
         if (dead) { if (mode === "dead" && animation !== "dead") enter("dead", "dead"); return; }
         if (mode === "turn" && target !== null) enter("walk", "walk", mirrored);
-        else if (mode === "fall") { if (animation !== "fall") enter("fall", "fall"); }  // a startle mid-air is over
+        else if (mode === "fall") { if (animation !== airClip()) airborneAgain(); }  // a startle, a splat or the pause at the top is over
         else if (asleep) sleepNext();
         else if (mode === "idle" && groggy) { const g = groggy; groggy = ""; enter("idle", g, mirrored); }
         else if (mode === "teeter") edge();
@@ -424,10 +434,13 @@ Item {
             if (Math.abs(left) > v) x += left > 0 ? v : -v;
             else { x = act.to; act.to = undefined; going = false; actNext(); }
         } else if (mode === "fall") {
-            vy = Math.min(2400, vy + 2600 * dt);
+            if (now < stuckUntil) return;
+            const rising = vy < 0;
+            vy = Math.min(2400, vy + (animation === "fly_apex" ? 500 : 2600) * dt);  // he hangs there while he looks down
+            if (rising && vy >= 0 && !topped) { topped = true; crest(); }
             const c = contact();
             let nx = c.x, ny = c.y + vy * dt;
-            if (throwVx || spin || spinV) flight(c, dt);
+            if (throwVx || spin || spinV || style) flight(c, dt);
             nx = c.x + throwVx * dt;
             if (throwVx || vy < 0) { const b = bounce(c, nx, ny); if (mode !== "fall") return; nx = b.x; ny = b.y; }
             handVy *= Math.exp(-0.7 * dt);
@@ -441,7 +454,7 @@ Item {
             placeAt(nx, ny);
         } else if (mode === "land" && slide) {
             // the skid after a throw: friction brings him to a stop on whatever he landed on
-            const s = stand(), f = 2200 * dt;
+            const s = stand(), f = (animation === "land_roll" ? 900 : 2200) * dt;  // a ball rolls further
             slide = Math.abs(slide) <= f ? 0 : slide - Math.sign(slide) * f;
             if (!s) { slide = 0; return; }
             const nx = Math.max(s.x0, Math.min(s.x1, x + slide * dt));
@@ -484,7 +497,44 @@ Item {
         if (Math.abs(throwVx) < 20) throwVx = 0;
         if (Clawd.lowMotion) { spin = 0; return; }
         if (spinV) { spin = (spin + spinV * dt) % 360; spinV *= Math.exp(-0.5 * dt); }
-        else spin = Math.max(-22, Math.min(22, throwVx / 45 + vy / 160 * Math.sign(throwVx)));
+        else spin = Flights.tilt(style, throwVx, vy, (Date.now() - flewAt) / 1000);
+    }
+    // He leaves the hand at (svx, svy) px/s, in a style of his own (a shaken one is too dizzy for that, performance mode has none).
+    function launch(svx, svy) {
+        const speed = Math.hypot(svx, svy);
+        style = Clawd.lowMotion || dizzy ? "" : Flights.pick(speed, { mood, prev: lastStyle }, Math.random, has);
+        if (style) lastStyle = style;
+        flewAt = Date.now();
+        bounces = 0;
+        topped = svy >= 0;
+        enter("fall", airClip(), svx < 0);
+        throwVx = Math.abs(svx) < 20 ? 0 : svx;
+        vy = svy;
+        handVy = svy;
+        spinV = Clawd.lowMotion ? 0 : style ? Flights.spinRate(style, svx, svy) : speed > 1400 ? (svx >= 0 ? 1 : -1) * Math.min(900, speed * 0.4) : 0;
+    }
+    function airClip() { return style ? Flights.STYLES[style].clip : "fall"; }
+    function airborneAgain() { enter("fall", airClip(), !!style && (throwVx < 0 || !throwVx && mirrored)); }
+    // The top of a throw: high enough, a relaxed style may notice there is nothing under him, and panics from there.
+    function crest() {
+        if (!style || !Flights.STYLES[style].apex || !has("fly_apex") || !has("fly_flail") || Math.random() < 0.5) return;
+        const l = landingAt(contact().x, contact().y);
+        if (!l || l.y - contact().y < 260) return;
+        style = "flail";
+        enter("fall", "fly_apex", mirrored);
+    }
+    // Into a screen edge at `speed` px/s: flat against it for a moment, then he peels off and falls. A ball just bounces.
+    function splat(speed, onLeft) {
+        if (!style || Flights.STYLES[style].bounces || speed < 450 || !has("wall_splat")) return false;
+        spin = 0; spinV = 0;
+        throwVx *= 0.5;
+        vy = 0; handVy = 0;
+        topped = true;
+        style = "flail";
+        enter("fall", "wall_splat", onLeft);
+        stuckUntil = Date.now() + 250;
+        emit(onLeft ? x : x + width, y + height / 2, 5, 3, onLeft ? 90 : -90, 0);
+        return true;
     }
     // The screen edges stop a throw: a side with no screen beyond sends him back (half his speed), the top pushes him down.
     function bounce(c, nx, ny) {
@@ -496,9 +546,16 @@ Item {
         const offLeft = throwVx < 0 && left < d.x && !screenAt(d.x - 1, Math.min(c.y, d.y + d.h - 1)), offRight = throwVx > 0 && right > d.x + d.w && !screenAt(d.x + d.w + 1, Math.min(c.y, d.y + d.h - 1));
         if (ko && (offTop || offLeft || offRight)) { blastKo(d, c); return { x: nx, y: ny }; }
         if (vy < 0 && top < d.y && !screenAt(c.x, d.y - 1)) { vy = -vy * 0.35; ny = d.y + g.y; }
-        if (throwVx < 0 && left < d.x && !screenAt(d.x - 1, Math.min(c.y, d.y + d.h - 1))) { throwVx = -throwVx * 0.5; spinV = -spinV * 0.6; nx = d.x + g.x; mirrored = false; }
-        else if (throwVx > 0 && right > d.x + d.w && !screenAt(d.x + d.w + 1, Math.min(c.y, d.y + d.h - 1))) { throwVx = -throwVx * 0.5; spinV = -spinV * 0.6; nx = d.x + d.w - width + g.x; mirrored = true; }
+        if (throwVx < 0 && left < d.x && !screenAt(d.x - 1, Math.min(c.y, d.y + d.h - 1))) { nx = d.x + g.x; rebound(false); }
+        else if (throwVx > 0 && right > d.x + d.w && !screenAt(d.x + d.w + 1, Math.min(c.y, d.y + d.h - 1))) { nx = d.x + d.w - width + g.x; rebound(true); }
         return { x: nx, y: ny };
+    }
+    // Sent back by a screen edge, now going left or right.
+    function rebound(left) {
+        const speed = Math.abs(throwVx), ball = !!style && !!Flights.STYLES[style].bounces;
+        throwVx = -throwVx * (ball ? 0.75 : 0.5);
+        spinV = -spinV * (ball ? 1 : 0.6);
+        if (!splat(speed, !left)) mirrored = left;
     }
     // n puffs around (gx, gy), size ~s game px, drifting (dx, dy); the oldest go once their life is over.
     function emit(gx, gy, n, s, dx, dy) {
@@ -541,15 +598,15 @@ Item {
         y = d.floor - height;
         touch();
     }
-    // A throw without the hand (IPC play throw): hard toward the nearer side of his screen, a little upward.
-    function toss() {
+    // A throw without the hand: hard toward the nearer side of his screen, a little upward (IPC play throw), or a gentle
+    // one toward the far side, high enough to see his style (IPC play toss).
+    function toss(gentle) {
         if (owned() || !here || dead || grab) return;
-        const left = x + width / 2 - here.x < here.w / 2, v = { x: left ? -3000 : 3000, y: -700 };
+        const left = x + width / 2 - here.x < here.w / 2, v = gentle ? { x: (left ? 1 : -1) * (350 + Math.random() * 650), y: -700 - Math.random() * 500 } : { x: left ? -3000 : 3000, y: -700 };
         target = null; intent = null; support = null; hop = null; cover = null; coverId = ""; peeking = null; resume = null; agenda = null;
         fallTarget = null; lost = false;
-        enter("fall", "fall", v.x < 0);
-        throwVx = v.x; vy = v.y; handVy = v.y;
-        spinV = Clawd.lowMotion ? 0 : (v.x >= 0 ? 1 : -1) * 900;
+        dizzy = "";
+        launch(v.x, v.y);
     }
     // Head first on the ground: a bonk, a little bounce that turns him upright, a dizzy landing.
     function bonkUp() {
@@ -639,8 +696,16 @@ Item {
     // Touchdown on ledge l, his contact at cx.
     function settle(l, cx) {
         const shaken = dizzy;  // a vanished ledge (falls again) keeps it for the next landing; the bar (hangOn) drops it
+        if (style && l.kind !== "bar" && vy > 600 && bounces < (Flights.STYLES[style].bounces || 0)) {  // a ball: up again, lower each time
+            bounces++;
+            emit(cx, l.y - 2, 4, 3, 0, -60);
+            placeAt(cx, l.y);
+            vy = -vy * 0.55; handVy = 0; throwVx *= 0.85; fallTarget = null;
+            return;
+        }
+        const flown = mode === "fall" ? style : "", rolls = !!flown && !!Flights.STYLES[flown].bounces;
         const skid = l.kind === "bar" ? 0 : throwVx, tilt = ((spin % 360) + 540) % 360 - 180;
-        if (l.kind !== "bar" && mode === "fall" && Math.abs(tilt) > 100 && !Clawd.lowMotion) {  // upside down: the head hits first
+        if (l.kind !== "bar" && mode === "fall" && !rolls && Math.abs(tilt) > 100 && !Clawd.lowMotion) {  // upside down: the head hits first
             const win = l.kind !== "floor", sx = win ? World.standAt(world ? world.wins : [], l, cx, width / 2) : cx;
             if (sx !== null) {
                 support = win ? { kind: l.kind, id: l.id, dx: sx - l.x } : null;
@@ -668,10 +733,14 @@ Item {
         hop = null;
         const hard = Math.abs(skid) > 500;
         if (hopping) mode = "land";  // the hop strip ends with its own landing squash
-        else enter("land", shaken || (lost ? "oops" : hard ? "stumble" : "land"), hard && skid < 0);
+        else {
+            const own = flown && !shaken && !lost ? Flights.landing(flown, lastLanding, Math.random, has) : "";
+            if (own) lastLanding = own;
+            enter("land", shaken || (lost ? "oops" : own || (hard ? "stumble" : "land")), (hard || !!own) && skid < 0);
+        }
         lost = false;
         placeAt(cx, l.y);
-        if (Math.abs(skid) > 150 && !Clawd.lowMotion) slide = skid * 0.6;  // thrown: he skids on
+        if (Math.abs(skid) > 150 && !Clawd.lowMotion) slide = skid * (animation === "land_roll" ? 0.8 : 0.6);  // thrown: he skids on
         if (Math.abs(skid) > 500) emit(cx, l.y - 2, 4, 4, skid * 0.08, -70);
         const d = display(l.display);
         if (!win && d) x = clampX(d, x);
@@ -1267,7 +1336,7 @@ Item {
         if (holding()) { letGo(false); return; }  // let go first; the request is dropped
         if (Dreams.NAMES.indexOf(name) >= 0) return playDream(name);
         if (Acts.NAMES.indexOf(name) >= 0) { if (!owned() && mode !== "act" && !grab && here && grounded() && !support) startAct(name); return; }  // an activity by name (IPC play)
-        if (name === "throw") return toss();
+        if (name === "throw" || name === "toss") return toss(name === "toss");
         if (name === "limit") return explode(Math.random() < 0.5 ? "singularity" : "nuke");  // the quota ran out: either end
         if (name === "explode") return explode("singularity");
         if (name === "nuclear") return explode("nuke");  // the nuclear scene on demand; "nuke" alone is the plain animation
@@ -1542,13 +1611,8 @@ Item {
         fallTarget = null;
         const v = fling(g), fast = Math.hypot(v.x, v.y) > 250;
         dizzy = g.energy >= 16 ? "dizzy_fall" : g.energy >= 4 ? "dizzy" : "";
-        enter("fall", "fall", fast && v.x < 0);
-        if (!fast) return;
-        // thrown: he flies on with the hand's speed, tumbling when it was a real throw
-        throwVx = Math.abs(v.x) < 20 ? 0 : v.x;
-        vy = v.y;
-        handVy = v.y;
-        spinV = Math.hypot(v.x, v.y) > 1400 && !Clawd.lowMotion ? (v.x >= 0 ? 1 : -1) * Math.min(900, Math.hypot(v.x, v.y) * 0.4) : 0;
+        if (fast) launch(v.x, v.y);  // thrown: he flies on with the hand's speed, in a style of his own
+        else enter("fall", "fall");
     }
     // A session got busy, needs the user or went quiet: stop wandering (and wake) or go back to normal life.
     function busy() {

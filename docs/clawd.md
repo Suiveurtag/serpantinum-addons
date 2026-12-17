@@ -47,7 +47,7 @@ clawd-effort codex high                            # same for ChatGPT/Codex
 `fall`, `land`, `spawn`, `think`, `work`, `oops`, `alert`, `happy`, `petpet`, `petpetheart`,
 `read`, `bash`, `search`, `web`, `task`, `todo`, `compact`, `startled`, `edit`, `edit_2`, `work_2`, `read_2`,
 `bash_2`, `search_2`, `web_2`, `task_2`, `todo_2`, `work_3`…`work_5`, `edit_3`, `read_3`, `bash_3`, `search_3`, `web_3`, `task_3`, `todo_3`, `think_2`, `happy_2`, `celebrate`, `sweat`, `coin`, `sad`, `wave`,
-`explode`, `perch`, `perch_look`, `hop`, `stumble`, `teeter`, `peek`, `nuke`, `dead`, `dead_land`, `revive`, `tada`, `yawn`, `bubble`, `work_6`, `dizzy`, ...; 274 in all, those of his activities included); loops play
+`explode`, `perch`, `perch_look`, `hop`, `stumble`, `teeter`, `peek`, `nuke`, `dead`, `dead_land`, `revive`, `tada`, `yawn`, `bubble`, `work_6`, `dizzy`, ...; 288 in all, those of his activities included); loops play
 for about 3 s, then normal behaviour resumes. Scenes: `play explode` previews the singularity (about 37 s), `play nuclear` the nuclear
 variant (about 20 s; `play nuke` alone is the plain nuke animation), `play limit` either at random (Escape skips to the end; both leave him dead); `play surge` the superpowered
 weekly variant (about 41 s, he survives it); `play revive` brings him back.
@@ -217,6 +217,24 @@ A throw fast enough (over 1300 px/s) off a screen edge with no screen beyond end
 | ultra | the stars fall into the hole he left, then a warp jump, a nebula and small planets |
 | persistent | an ∞ sign blown out of the edge, comets racing on it, until it folds into its centre and pops |
 
+A throw below that (or before it reaches an edge) gives him a style, drawn at random for its speed and never the same twice in a row
+(`js/flights.mjs`; a plain fall after a shake or in performance mode, only `tumble` and `flail` when drowsy or exhausted):
+
+| Style | Speed (px/s) | In the air | Usual landings |
+|---|---|---|---|
+| `super` | 700+ | `fly_super`: cape, arm ahead, nose along his path | `land_hero`, sometimes `land_face` |
+| `ball` | 700+ | `fly_ball`: rolled up, spinning; bounces up to 3 times on the ground and harder off the edges | `land_roll`, `land_tada` |
+| `star` | 500+ | `fly_star`: cartwheels | `land_tada`, `land_face`, `land_sit` |
+| `flail` | 250+ | `fly_flail`: panicked, wobbling | `stumble`, `land_face`, `land_sit` |
+| `joy` | 250 to 1800 | `fly_joy`: arms up, laughing | `land_tada`, `land_sit`, `land` |
+| `swim` | 250 to 1200 | `fly_swim`: breaststroke, goggles | `land_face`, `land_sit`, `land` |
+| `chill` | 250 to 1200 | `fly_chill`: sunglasses and a drink | `land_sit`, `land_tada`, `land` |
+| `tumble` | 1400+ | `fall`, tumbling | `stumble`, `land_face`, `land_sit`, `land_roll` |
+
+Into a screen edge at 450 px/s or more he sticks to it flat for 250 ms (`wall_splat`), then falls panicked; a ball just bounces.
+At the top of a high throw, `joy`, `swim` and `chill` may stop, look down (`fly_apex`) and panic. Landing upside down is still a bonk.
+`play toss` throws him gently, `play throw` hard enough for the blast.
+
 Changing into a look plays a show behind him (`js/effort.mjs` `shift()`, `shaders/shift.frag`), in three sizes:
 
 - low to xhigh: a burst of rings and sparks that grows with the level; xhigh adds a four-point glint and three comets.
@@ -372,7 +390,7 @@ so the card works in the Settings app and in the integrated `Super+Shift+P` pane
 
 ## Animations
 
-129 strips (plus the 145 of his idle activities below). Besides the idle life (`idle`, `blink`, `look_*`, `walk`, `turn`, `sit`, `sleep`,
+143 strips (plus the 145 of his idle activities below). Besides the idle life (`idle`, `blink`, `look_*`, `walk`, `turn`, `sit`, `sleep`,
 `drag`, `fall`, `land`, `spawn`), the idle fidgets below, petting (`petpet`, `petpetheart`, `startled`) and the working
 loops above:
 

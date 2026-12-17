@@ -17,6 +17,8 @@ then (38..49) the dream surfer on a brown 'k' board with a gold 'q' stripe: ride
 launch, tuck, back view (mid-flip), landing squash, shaka (ClawdDreamSurf.qml picks them by index).
 lot 7 (sleep): the blanket clips use SLEEPY (blanket blue 'b', quilting 'n', pink trim 'p', sweat 'y'); a roll's last frame is the mirror
 of its loop's frame 0 (the pet flips `mirrored` when it ends). gemini.png (the nightmare's drawing) is copied as is from scripts/clawd/gemini.png.
+lot 13 (thrown, js/flights.mjs): fly_* are his poses in the air, drawn flying right (mirrored going left); wall_splat has the wall on the canvas's
+right edge; every land_* ends on idle's first frame; base palette only.
 lot 12 (the pirate token dream, ClawdDreamPirate.qml): cry (SLEEPY palette for its 'y' tears) opens on sleep's first frame and ends on sad's;
 the scene's pictures are copied as is from scripts/clawd/pirate/<name> to pirate_<name> (manifest 'pirate': {name: {file, w, h}}).
 recharge = the 5 h reset poses (ClawdRecharge.qml): drained and dark ('e'), refilling from the feet up in 5 levels, white, cream.
@@ -109,6 +111,10 @@ ANIMS = {
     'drag_catch': (14, False),
     # lot 12, the pirate token dream: he wakes up from it, looks around, understands, and cries (blue 'y' tears), then sad
     'cry': (6, False),
+    # lot 13, thrown (js/flights.mjs picks them): poses in the air, the pause at the top, flat against a wall, and the landings
+    'fly_super': (10, True), 'fly_flail': (12, True), 'fly_joy': (8, True), 'fly_ball': (10, True), 'fly_star': (6, True), 'fly_swim': (8, True),
+    'fly_chill': (4, True), 'fly_apex': (14, False), 'wall_splat': (12, False),
+    'land_face': (8, False), 'land_sit': (7, False), 'land_tada': (9, False), 'land_hero': (8, False), 'land_roll': (14, False),
 }
 BLAST = {**PALETTE, **{k: tuple(bytes.fromhex(v)) + (255,) for k, v in {
     'a': 'e8946c', 'b': 'f4b68e', 'c': 'fcddc2', 'w': 'ffffff', 'v': '6e3bff'}.items()}}
