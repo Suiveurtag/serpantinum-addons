@@ -32,6 +32,14 @@ quickshell -p … ipc call clawd appear   # not "show": the quickshell CLI reads
 quickshell -p … ipc call clawd hide
 quickshell -p … ipc call clawd play walk   # "ok", "unknown" or "off"
 quickshell -p … ipc call clawd state       # debug: JSON of his mode, support, windows and tracked sessions
+serpantinum ipc call clawd effort high             # Claude
+serpantinum ipc call clawd effortFor claude high  # Claude explicitly
+serpantinum ipc call clawd effortFor codex high   # ChatGPT/Codex
+serpantinum ipc call clawd effort clear            # stop all simulations
+serpantinum ipc call clawd effortFor codex clear   # stop only ChatGPT/Codex
+
+clawd-effort high                                  # stays active until Ctrl+C
+clawd-effort codex high                            # same for ChatGPT/Codex
 ```
 
 `play` accepts any animation name from `clawd.json` (`idle`, `blink`,

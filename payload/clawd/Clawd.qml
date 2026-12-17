@@ -53,6 +53,7 @@ QtObject {
     // phase: work | alert | idle. Kept while Clawd is OFF so he shows the right state when he comes back.
     property var sessions: ({})
     property string followedSessionKey: ""
+    readonly property string simulationKey: "clawd-simulation"
     readonly property var sessionChoices: {
         const choices = [];
         for (const [key, s] of Object.entries(sessions)) {
@@ -73,6 +74,33 @@ QtObject {
     function selectSession(key) { followedSessionKey = key && sessionChoices.some(s => s.key === key) ? key : ""; }
     function normalizeFollow() { if (followedSessionKey && !sessionChoices.some(s => s.key === followedSessionKey)) followedSessionKey = ""; }
     onSessionChoicesChanged: normalizeFollow()
+    function simulateEffort(agent, level) {
+        const aliases = { claude: "claude", "claude-code": "claude", codex: "codex", chatgpt: "codex", "chat-gpt": "codex", openai: "codex" };
+        const selectedAgent = aliases[String(agent || "").trim().toLowerCase()];
+        const selectedLevel = String(level || "").trim().toLowerCase();
+        const key = selectedAgent + ":" + simulationKey;
+        if (["clear", "auto", "off", "none"].indexOf(selectedLevel) >= 0) {
+            const targets = selectedAgent ? [selectedAgent] : ["claude", "codex"], cleared = Object.assign({}, sessions);
+            let count = 0;
+            for (const target of targets) {
+                const targetKey = target + ":" + simulationKey;
+                if (!cleared[targetKey]) continue;
+                delete cleared[targetKey]; count++;
+                if (followedSessionKey === targetKey) followedSessionKey = "";
+            }
+            if (count) sessions = cleared;
+            return count ? "simulation cleared" : "no simulation active";
+        }
+        if (!selectedAgent) return "unknown agent: " + String(agent || "") + " (use claude or codex)";
+        const levels = selectedAgent === "claude" ? ["default", "low", "medium", "high", "xhigh", "max", "ultracode"] : ["default", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
+        if (levels.indexOf(selectedLevel) < 0) return "unknown " + selectedAgent + " effort: " + selectedLevel + " (use " + levels.join(", ") + ", or clear)";
+        const now = Date.now(), next = Object.assign({}, sessions);
+        next[key] = { agent: selectedAgent, dir: "clawd simulation", phase: "work", last: now, tool: "", target: "",
+            pids: [], since: now, verb: pick(verbs), verbAt: now, model: "simulation", effort: selectedLevel, simulated: true, subs: {} };
+        sessions = next;
+        followedSessionKey = key;
+        return "simulating " + (selectedAgent === "codex" ? "ChatGPT/Codex" : "Claude") + " effort " + selectedLevel;
+    }
     // Quota windows are tracked per provider and window, independently of sessions.
     property var quotas: Config.getSetting("addonsV2ClawdQuotas", {})
     property var dreams: Config.getSetting("addonsV2ClawdDreams", { seen: {}, log: [] })  // what he dreamed: {seen: {id: {n, first, last}}, log: [{id, kind, at}]}
@@ -508,6 +536,7 @@ QtObject {
         const now = Date.now(), next = {};
         let changed = false;
         for (const [key, s] of Object.entries(sessions)) {
+            if (s.simulated) { next[key] = s; continue; }
             if (s.phase !== "alert" && now - s.last >= staleMs) { changed = true; continue; }
             const subs = Object.entries(s.subs || {}).filter(([, sub]) => sub.ended ? now - sub.ended < 30000 : now - sub.last < 600000);
             if (subs.length !== Object.keys(s.subs || {}).length) {

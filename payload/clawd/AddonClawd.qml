@@ -17,6 +17,11 @@ Scope {
         function appear(): void { Config.setSetting("addonsV2Clawd", true); }
         function hide(): void { Config.setSetting("addonsV2Clawd", false); }
         function play(name: string): string { return Clawd.play(name); }
+        function effort(level: string): string {
+            const key = String(level || "").trim().toLowerCase();
+            return Clawd.simulateEffort(["clear", "auto", "off", "none"].indexOf(key) >= 0 ? "" : "claude", level);
+        }
+        function effortFor(agent: string, level: string): string { return Clawd.simulateEffort(agent, level); }
         // Debug: what Clawd knows about the agent sessions and the windows around him right now.
         function state(): string {
             return JSON.stringify({ activity: Clawd.activity, mode: pet ? pet.mode : "off", act: pet && pet.act ? pet.act.name : "", animation: pet ? pet.animation : "", support: pet ? pet.support : null, cover: pet ? pet.cover : null,

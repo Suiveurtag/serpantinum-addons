@@ -143,10 +143,10 @@ class ClawdPatchTests(unittest.TestCase):
         self.assertIn('ClawdSettings', capri.remove(tab))
         self.assertIn('ClawdSettings', seasonal.remove(tab))
 
-    def test_ipc_surface_is_exactly_five_commands(self):
+    def test_ipc_surface_includes_effort_simulation(self):
         host = (PAYLOAD/'AddonClawd.qml').read_text()
         self.assertEqual(re.findall(r'function (\w+\([^)]*\)(?::\s*\w+)?)', host),
-                         ['toggle(): void', 'appear(): void', 'hide(): void', 'play(name: string): string', 'state(): string'])
+                         ['toggle(): void', 'appear(): void', 'hide(): void', 'play(name: string): string', 'effort(level: string): string', 'effortFor(agent: string, level: string): string', 'state(): string'])
         self.assertEqual(host.count('IpcHandler'), 1)
         self.assertIn('target: "clawd"', host)
 
@@ -154,6 +154,17 @@ class ClawdPatchTests(unittest.TestCase):
 class ClawdInstallTests(unittest.TestCase):
     def test_without_clawd_flag_parses(self):
         result = subprocess.run([sys.executable, str(ROOT/'install.py'), '--without-clawd', '--help'], capture_output=True, text=True, timeout=20)
+    def test_effort_simulation_is_local_and_clearable(self):
+        clawd_qml = (PAYLOAD/'Clawd.qml').read_text()
+        command = (ROOT/'scripts/clawd-effort').read_text()
+        self.assertIn('function simulateEffort(agent, level)', clawd_qml)
+        self.assertIn('simulating " + (selectedAgent === "codex" ? "ChatGPT/Codex" : "Claude")', clawd_qml)
+        self.assertIn('chatgpt: "codex"', clawd_qml)
+        self.assertIn('delete cleared[targetKey]', clawd_qml)
+        self.assertIn('if (s.simulated) { next[key] = s; continue; }', clawd_qml)
+        self.assertIn('signal.signal(signal.SIGINT, stop)', command)
+        self.assertIn('["effortFor", agent, level]', command)
+
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('--without-clawd', result.stdout)
         self.assertIn('without_clawd=args.without_clawd', (ROOT/'install.py').read_text())
