@@ -551,7 +551,10 @@ def patch_main(text):
         elif text[stop] == '}':
             depth -= 1
             if depth == 0: break
-    handler = text[start:stop + 1].replace('            acceptedButtons: Qt.LeftButton', '            acceptedButtons: Qt.LeftButton\n            grabPermissions: PointerHandler.CanTakeOverFromHandlersOfSameType | PointerHandler.ApprovesTakeOverByAnything')
+    # Keep the upstream DragHandler permissions.  The old addon patch narrowed
+    # them to handlers of the same type, so the handler could not take over a
+    # MouseArea/control inside the settings panel after the v2.3 rollback.
+    handler = re.sub(r'(?m)^\s*grabPermissions: [^\n]*\n', '', text[start:stop + 1])
     if marker in text:
         block_start = text.rfind('        // BEGIN serpantinum-addons-v2 drag area', 0, start)
         block_end = text.index(end_marker, stop) + len(end_marker)

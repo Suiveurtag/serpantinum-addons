@@ -20,6 +20,40 @@ installer = load('installer', ROOT/'install.py')
 
 
 class ChangeTests(unittest.TestCase):
+    def test_settings_drag_patch_migrates_legacy_wrapper_and_permissions(self):
+        handler = '''        DragHandler {
+            id: windowDragHandler
+            target: null
+            acceptedButtons: Qt.LeftButton
+            grabPermissions: PointerHandler.CanTakeOverFromHandlersOfSameType | PointerHandler.ApprovesTakeOverByAnything
+            enabled: masterWindow.isCurrentDraggable
+        }'''
+        legacy = '''    Item {
+        id: animContainer
+        width: 1200
+        height: 750
+
+        // BEGIN serpantinum-addons-v2 drag area
+        Item {
+            width: masterWindow.currentActive === "guide" ? Scaler.s(260) : parent.width
+            height: masterWindow.currentActive === "guide" ? Scaler.s(60) : parent.height
+%s
+        }
+        // END serpantinum-addons-v2 drag area
+
+        Item { id: contentStage }
+    }
+''' % handler
+
+        patched = installer.patch_main(legacy)
+
+        self.assertNotIn('serpantinum-addons-v2 drag area', patched)
+        self.assertNotIn('Scaler.s(260)', patched)
+        self.assertNotIn('grabPermissions:', patched)
+        self.assertIn('''        DragHandler {
+            id: windowDragHandler''', patched)
+        self.assertEqual(patched, installer.patch_main(patched))
+
     def test_color_picker_hooks_are_idempotent(self):
         for file, patch in [('Shell.qml', installer.patch_shell), ('quickactions/Floating.qml', installer.patch_floating)]:
             original = (installer.QS/file).read_text()
