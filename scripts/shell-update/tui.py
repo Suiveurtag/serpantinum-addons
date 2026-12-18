@@ -53,11 +53,11 @@ def main():
         def render_complete_screen(self):
             th = self.theme
             width = max(30, min(self.term.cols - 4, 76))
-            title = 'Mise à jour terminée' if self.returncode == 0 else 'Mise à jour interrompue'
+            title = 'Update complete' if self.returncode == 0 else 'Update interrupted'
             colour = th.c_success if self.returncode == 0 else th.c_danger
             lines = ['  ' + th.style(title, fg=colour, bold=True), '']
             lines += ['  ' + ui.truncate_plain(line, width - 6) for line in list(self.log_lines)[-8:]]
-            lines += ['', '  Entrée ou Échap pour fermer']
+            lines += ['', '  Press Enter or Esc to close']
             return self.render_centered(self.frame_box(lines, width, border_color=colour, title='Serpantinum'))
 
         def run_update(self):
@@ -67,7 +67,7 @@ def main():
             status = read_status()
             self.state.old_version = status.get('current') or ''
             self.state.target_version = status.get('target') or self.state.old_version
-            self.steps = [ui.StepItem('update', 'Téléchargement et installation')]
+            self.steps = [ui.StepItem('update', 'Downloading and installing')]
             self.steps[0].status = 'running'
             self.run_started_at = time.monotonic()
             self.screen = 'progress'
@@ -113,12 +113,12 @@ def main():
                     if status.get('target'):
                         self.state.target_version = status['target']
                     self.steps[0].label = {
-                        'checking': 'Vérification de la mise à jour',
-                        'downloading': 'Téléchargement des fichiers',
-                        'needs_system': 'Installation des composants système',
-                        'ready': 'Mise à jour prête',
-                        'error': 'Erreur de mise à jour',
-                    }.get(status.get('state'), 'Vérification et installation')
+                        'checking': 'Checking for updates',
+                        'downloading': 'Downloading files',
+                        'needs_system': 'Installing system components',
+                        'ready': 'Update ready',
+                        'error': 'Update error',
+                    }.get(status.get('state'), 'Checking and installing')
                     progress = status.get('progress') or {}
                     if isinstance(progress, dict) and progress.get('bytes_total'):
                         self.steps[0].sub_ratio = min(1, progress.get('bytes_done', 0) / progress['bytes_total'])
