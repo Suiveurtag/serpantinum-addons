@@ -409,27 +409,59 @@ void goldBlast(inout vec4 acc) {
     rings(acc, 3, WHITE, gold, pale);
     vec3 cols[6] = vec3[6](dark, deep, vec3(0.94, 0.66, 0.18), gold, pale, WHITE);
     jet(acc, uDir, jetLength(), jetWidth(), jetDecay(), gold, cols);
-    // the coins: real ballistics, one bounce
-    float G = S * 2.6, floorY = uSize.y;
-    for (int i = 0; i < 44; i++) {
-        float f = float(i), h1 = hash1(f * 1.41 + 7.0), h2 = hash1(f * 5.93 + 2.0), h3 = hash1(f * 2.77 + 6.0);
+    // the coins: real ballistics, two bounces, a floor shadow each, spinning on their edge, rim and relief, a glint now and then;
+    // they slow down once on the floor and melt away at the end
+    float G = S * 2.6, floorY = uSize.y, fade = clamp((2.35 - t) * 4.0, 0.0, 1.0);
+    for (int i = 0; i < 56; i++) {
+        float f = float(i), h1 = hash1(f * 1.41 + 7.0), h2 = hash1(f * 5.93 + 2.0), h3 = hash1(f * 2.77 + 6.0), h4 = hash1(f * 9.13 + 3.0);
         float c = t - 0.015 - 0.16 * h3;
-        if (c <= 0.0 || t > 1.95) continue;
-        float rr = max(uPixel * 1.5, size * (0.18 + 0.08 * h3));
-        vec2 vel = turn(uDir, (h1 - 0.5) * 1.7) * reach * (0.5 + 1.5 * h2) + vec2(0.0, -S * 0.5);
+        if (c <= 0.0 || fade <= 0.0) continue;
+        float rr = max(uPixel * 1.6, size * (0.17 + 0.12 * h4));
+        vec2 vel = turn(uDir, (h1 - 0.5) * 1.7) * reach * (0.45 + 1.5 * h2) + vec2(0.0, -S * 0.5);
         vec2 at = uOrigin + vel * c + vec2(0.0, 0.5 * G * c * c);
         float H = floorY - rr - uOrigin.y;
         float hit = (-vel.y + sqrt(max(0.0, vel.y * vel.y + 2.0 * G * max(H, 0.0)))) / G;
+        float rate = 9.0 + 7.0 * h1, phase = rate * c;
         if (c > hit) {
-            float after = c - hit, up = -0.48 * (vel.y + G * hit);
-            at = vec2(uOrigin.x + vel.x * (hit + after * 0.6), min(floorY - rr, floorY - rr + up * after + 0.5 * G * after * after));
+            float after = c - hit, vb = -0.5 * (vel.y + G * hit), tb = -2.0 * vb / G, yy = floorY - rr;
+            if (after < tb) yy += vb * after + 0.5 * G * after * after;
+            else {
+                float a2 = after - tb, vb2 = 0.45 * vb, tb2 = -2.0 * vb2 / G;
+                if (a2 < tb2) yy += vb2 * a2 + 0.5 * G * a2 * a2;
+            }
+            at = vec2(uOrigin.x + vel.x * (hit + 0.6 * (1.0 - exp(-1.6 * after)) / 1.6), yy);
+            phase = rate * hit + rate * 0.5 * (1.0 - exp(-2.0 * after));
         }
-        vec2 q = g - at;
-        if (abs(q.x) > rr || abs(q.y) > rr) continue;
-        float spin = cos(t * (9.0 + 7.0 * h1) + f);
-        q /= vec2(max(rr * abs(spin), uPixel * 0.75), rr);
+        // its shadow on the floor: tighter and fainter the higher it is
+        float hgt = clamp((floorY - rr - at.y) / (S * 0.5), 0.0, 1.0);
+        vec2 sq = (g - vec2(at.x, floorY - uPixel * 1.5)) / vec2(rr * (1.0 - 0.45 * hgt), max(rr * 0.2, uPixel));
+        if (dot(sq, sq) < 1.0) over(acc, dark, 0.4 * (1.0 - 0.7 * hgt) * fade);
+        float spin = cos(phase + f), as = abs(spin), w = max(rr * as, uPixel * 0.9), th = max(uPixel * 1.5, rr * 0.22);
+        if (abs(g.x - at.x) > max(w + th, rr * 1.2) + uPixel || abs(g.y - at.y) > rr * 1.2 + uPixel) continue;
+        // the edge of the coin on the side it turns away, then its face
+        vec2 qe = (g - at - vec2(th * (1.0 - as) * (spin > 0.0 ? 1.0 : -1.0), 0.0)) / vec2(w, rr);
+        if (dot(qe, qe) < 1.0) over(acc, deep * 0.72, fade);
+        vec2 q = (g - at) / vec2(w, rr);
         float e = length(q);
-        if (e < 1.0) over(acc, e > 0.74 ? deep : abs(q.x) < 0.16 && abs(q.y) < 0.42 ? deep : spin > 0.0 && q.x + q.y < -0.35 ? pale : gold, min(1.0, (1.95 - t) * 4.0));
+        if (e < 1.0) {
+            vec3 col = gold;
+            if (e > 0.78) col = deep;
+            else if (as > 0.3) {
+                if (e > 0.52 && e < 0.62) col = deep;
+                else if (e <= 0.52 && star(q, vec2(0.3)) < 0.0) col = pale;
+                float sweep = fract(t * 1.1 + h2) * 3.2 - 1.6;
+                if (abs(q.x + q.y * 0.9 - sweep) < 0.1 && e < 0.74) col = pale;
+            } else if (spin > 0.0) col = pale;
+            if (spin > 0.0 && e < 0.78 && q.x + q.y < -0.62) col = pale;
+            over(acc, col, fade);
+        }
+        // the odd coin catches the light
+        float tw = fract(t * 0.9 + h2 * 3.0) / 0.12;
+        if (tw < 1.0 && c > hit * 0.5) {
+            float r = rr * 1.15 * sin(tw * PI);
+            vec2 gq = g - (at + vec2(rr * 0.4, -rr * 0.45));
+            if (r > 0.5 && star(gq, vec2(r * 0.4, r)) < 0.0) over(acc, WHITE, fade);
+        }
     }
     // glints popping where the gold has been
     for (int i = 0; i < 18; i++) {

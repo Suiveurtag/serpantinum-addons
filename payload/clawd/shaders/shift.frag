@@ -328,18 +328,20 @@ void emblem(inout vec4 acc, vec2 q, float a, float u, float fade, float R) {
         vec3 gold = vec3(1.0, 0.80, 0.26), deep = vec3(0.80, 0.50, 0.10), pale = vec3(1.0, 0.95, 0.72);
         float ray = step(0.5, fract(atan(q.y, q.x) / TAU * 14.0 + u * 0.35));
         over(acc, pale, ray * 0.28 * fade * (1.0 - smoothstep(a * 0.5, a * 1.5, r)));
-        vec2 c = q / a;
+        // Keep the golden rays large, but make the crown itself less dominant.
+        float crownA = a * 0.72;
+        vec2 c = q / crownA;
         c.x /= 1.0 - 0.16 * c.y;
         float x = abs(c.x), top = 0.12 - 0.62 * abs(x - 0.42) / 0.42;
-        float sd = max(max(x - 0.84, c.y - 0.5), (top - c.y) * 0.56) * a;
-        float balls = min(length(c - vec2(0.0, -0.56)), length(vec2(x, c.y) - vec2(0.84, -0.56))) * a - a * 0.085;
-        float line = a * 0.03 + uPixel * 0.5;
+        float sd = max(max(x - 0.84, c.y - 0.5), (top - c.y) * 0.56) * crownA;
+        float balls = min(length(c - vec2(0.0, -0.56)), length(vec2(x, c.y) - vec2(0.84, -0.56))) * crownA - crownA * 0.085;
+        float line = crownA * 0.03 + uPixel * 0.5;
         float shine = smoothstep(0.16, 0.0, abs(c.x + c.y * 0.5 - (u * 2.2 - 1.3)));
         over(acc, mix(mix(deep, gold, clamp(0.7 - c.y * 0.6, 0.0, 1.0)), vec3(1.0), shine * 0.8), fill(sd) * 0.8 * fade);
         over(acc, pale, fill(abs(sd + line) - line) * fade);
-        if (sd < 0.0) over(acc, deep, fill(abs(c.y - 0.2) * a - line * 0.6) * fade);
+        if (sd < 0.0) over(acc, deep, fill(abs(c.y - 0.2) * crownA - line * 0.6) * fade);
         over(acc, mix(gold, vec3(1.0), shine), fill(balls) * fade);
-        float gem = min(abs(c.x) + abs(c.y - 0.35), abs(x - 0.45) + abs(c.y - 0.35)) * a - a * 0.085;
+        float gem = min(abs(c.x) + abs(c.y - 0.35), abs(x - 0.45) + abs(c.y - 0.35)) * crownA - crownA * 0.085;
         over(acc, abs(c.x) < 0.2 ? vec3(1.0, 0.35, 0.40) : vec3(0.40, 0.80, 1.0), fill(gem) * fade);
     } else {
         // a two-armed galaxy seen at a tilt, posterised, its stars twinkling, a bright core

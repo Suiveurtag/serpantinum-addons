@@ -78,7 +78,7 @@ const BLASTS = {
   1: { theme: 1, life: 1.35, scale: 1.08, shake: 0.5 },
   2: { theme: 2, life: 1.95, scale: 1.1, shake: 0.5 },
   3: { theme: 3, life: 1.5, scale: 1.15, shake: 0.65 },
-  4: { theme: 4, life: 1.95, scale: 1.1, shake: 0.55 },
+  4: { theme: 4, life: 2.4, scale: 1.1, shake: 0.55 },
   5: { theme: 5, life: 2.0, scale: 1.15, shake: 0.6 },
   6: { theme: 6, life: 2.9, scale: 1.2, shake: 0.7 },
 };
