@@ -80,6 +80,21 @@ class ChangeTests(unittest.TestCase):
             self.assertGreater(r.index('SHIFT + C'), r.rindex('\n', 0, r.index('-- BEGIN')) - 1)
             self.assertTrue(r.index('-- BEGIN') > bad.rstrip('\n').__len__() - 1)
 
+    def test_window_switching_labels_migrate_to_english(self):
+        old = '''-- BEGIN serpantinum-addons-v2 window switching
+-- Super+Tab : écran suivant + souris au centre de cet écran
+hl.bind("SUPER + Tab", hl.dsp.exec_cmd("/old/hypr/scripts/mouse-next-monitor-center.sh"))
+-- Alt+Tab : fenêtre suivante dans l'écran et le workspace courants, mise au premier plan
+hl.bind("ALT + Tab", hl.dsp.exec_cmd("hyprctl ..."))
+-- END serpantinum-addons-v2 window switching
+'''
+        patched = installer.patch_window_keybinds(old)
+        self.assertIn('-- Super+Tab: next screen + move pointer to the screen centre', patched)
+        self.assertIn('-- Alt+Tab: next window on the current screen and workspace, bring it to the front', patched)
+        self.assertNotIn('écran suivant', patched)
+        self.assertNotIn('fenêtre suivante', patched)
+        self.assertEqual(patched, installer.patch_window_keybinds(patched))
+
     def test_guide_idempotence_and_about_order(self):
         text = (installer.QS/'guide/GuidePopup.qml').read_text()
         patched = installer.patch_guide(text)

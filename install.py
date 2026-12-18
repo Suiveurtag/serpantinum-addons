@@ -1859,15 +1859,27 @@ def patch_window_keybinds(text):
     if marker in text:
         # Early installs pointed Super+Tab at a script in ~/.config/hypr/scripts that this repo never shipped.
         # Upgrade only that generated command, so user edits inside the managed block survive.
-        return re.sub(r'(hl\.bind\("SUPER \+ Tab", hl\.dsp\.exec_cmd\()"[^"\n]*/hypr/scripts/mouse-next-monitor-center\.sh"',
-                      lambda match: match.group(1) + mouse_script, text)
+        start = text.index(marker)
+        end_marker = '-- END serpantinum-addons-v2 window switching'
+        if end_marker not in text[start:]:
+            return re.sub(r'(hl\.bind\("SUPER \+ Tab", hl\.dsp\.exec_cmd\()"[^"\n]*/hypr/scripts/mouse-next-monitor-center\.sh"',
+                          lambda match: match.group(1) + mouse_script, text)
+        end = text.index(end_marker, start)
+        block = text[start:end]
+        block = block.replace('-- Super+Tab : écran suivant + souris au centre de cet écran',
+                              '-- Super+Tab: next screen + move pointer to the screen centre')
+        block = block.replace('-- Alt+Tab : fenêtre suivante dans l\'écran et le workspace courants, mise au premier plan',
+                              '-- Alt+Tab: next window on the current screen and workspace, bring it to the front')
+        block = re.sub(r'(hl\.bind\("SUPER \+ Tab", hl\.dsp\.exec_cmd\()"[^"\n]*/hypr/scripts/mouse-next-monitor-center\.sh"',
+                       lambda match: match.group(1) + mouse_script, block)
+        return text[:start] + block + text[end:]
     if '"SUPER + Tab"' in text or '"ALT + Tab"' in text: raise InstallError('Window switching shortcuts already in use')
     anchor = '-- END serpantinum-addons-v2 color picker'
     if text.count(anchor) != 1: anchor = None
     addition = '''\n-- BEGIN serpantinum-addons-v2 window switching
--- Super+Tab : écran suivant + souris au centre de cet écran
+-- Super+Tab: next screen + move pointer to the screen centre
 hl.bind("SUPER + Tab", hl.dsp.exec_cmd(''' + mouse_script + '''))
--- Alt+Tab : fenêtre suivante dans l'écran et le workspace courants, mise au premier plan
+-- Alt+Tab: next window on the current screen and workspace, bring it to the front
 hl.bind("ALT + Tab", hl.dsp.exec_cmd("hyprctl eval 'hl.dispatch(hl.dsp.window.cycle_next()); hl.dispatch(hl.dsp.window.bring_to_top())'"))
 -- END serpantinum-addons-v2 window switching'''
     if anchor is None: return text.rstrip('\n') + '\n' + addition + '\n'
