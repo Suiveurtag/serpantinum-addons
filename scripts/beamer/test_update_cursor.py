@@ -13,7 +13,7 @@ def test_update_preserves_backup_and_is_idempotent(tmp_path, monkeypatch):
     update_cursor.update(target, source, socket)
     assert target.read_bytes() == new
     assert target.with_name(target.name + '.before-cursor-fix').read_bytes() == old
-    assert 'déjà' in update_cursor.update(target, source, socket)
+    assert 'already installed' in update_cursor.update(target, source, socket)
 
 
 def test_update_refuses_modified_target_or_active_socket(tmp_path, monkeypatch):
@@ -23,11 +23,11 @@ def test_update_refuses_modified_target_or_active_socket(tmp_path, monkeypatch):
     target, source, socket = (tmp_path / name for name in ('input_bridge.py', 'new.py', 'input.sock'))
     target.write_bytes(b'user change')
     source.write_bytes(new)
-    with pytest.raises(RuntimeError, match='modifié'):
+    with pytest.raises(RuntimeError, match='modified'):
         update_cursor.update(target, source, socket)
     assert target.read_bytes() == b'user change'
     target.write_bytes(old)
     socket.touch()
-    with pytest.raises(RuntimeError, match='Ferme'):
+    with pytest.raises(RuntimeError, match='Stop Beamer'):
         update_cursor.update(target, source, socket)
     assert target.read_bytes() == old

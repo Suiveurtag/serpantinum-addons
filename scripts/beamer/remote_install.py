@@ -26,24 +26,24 @@ def cleanup_copy(dest, directory_inode, copied):
     if directory_inode is None:
         return []
     if dest.is_symlink() or not dest.is_dir() or dest.stat().st_ino != directory_inode:
-        return [f"Dossier déplacé ou remplacé, conservé : {dest}"]
+        return [f"Directory moved or replaced; kept: {dest}"]
     warnings = []
     for path, (inode, mode, data) in reversed(list(copied.items())):
         try:
             if path.is_symlink() or (path.exists() and
                     (not path.is_file() or path.stat().st_ino != inode or
                      stat.S_IMODE(path.stat().st_mode) != mode or path.read_bytes() != data)):
-                warnings.append(f"Fichier modifié, conservé : {path}")
+                warnings.append(f"File modified; kept: {path}")
             elif path.exists():
                 path.unlink()
         except OSError as exc:
-            warnings.append(f"Fichier conservé : {path} ({exc})")
+            warnings.append(f"File kept: {path} ({exc})")
     try:
         dest.rmdir()
     except FileNotFoundError:
         pass
     except OSError:
-        warnings.append(f"Dossier non vide ou modifié, conservé : {dest}")
+        warnings.append(f"Directory not empty or modified; kept: {dest}")
     return warnings
 
 
@@ -57,31 +57,31 @@ def install():
     source = Path(__file__).resolve().parent
     for name in FILES:
         if not (source / name).is_file():
-            raise RuntimeError(f"Fichier du paquet absent : {name}")
+            raise RuntimeError(f"Package file is missing: {name}")
     root = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
     dest = root / "beamer-hyprland-compat"
     if dest.is_symlink() or (dest.exists() and not dest.is_dir()):
-        raise RuntimeError(f"Emplacement déjà occupé : {dest}")
+        raise RuntimeError(f"Destination is already occupied: {dest}")
     if dest.exists():
         for name in FILES:
             path = dest / name
             if path.is_symlink() or not path.is_file() or path.read_bytes() != (source / name).read_bytes():
-                raise RuntimeError(f"Fichier existant différent, conservé : {path}")
+                raise RuntimeError(f"Existing file differs; kept: {path}")
     setup.check_dependencies()
     desktop, state_path, cache = setup.paths()
     state = setup.read_state(state_path)
     if (desktop.exists() or desktop.is_symlink()) and not setup.owned(desktop, state.get("desktop")):
-        raise RuntimeError(f"Lanceur existant conservé : {desktop}")
+        raise RuntimeError(f"Existing launcher was kept: {desktop}")
     with tempfile.TemporaryDirectory(prefix="beamer-remote-check-") as tmp:
         subprocess.run([str(source / "build-clipboard.sh"), tmp], check=True)
         for name in setup.HELPERS:
             path = cache / name
             expected = state.get("helpers", {}).get(name) if state else setup.digest((Path(tmp) / name).read_bytes())
             if path.is_symlink() or (path.exists() and not setup.owned(path, expected)):
-                raise RuntimeError(f"Auxiliaire existant conservé : {path}")
+                raise RuntimeError(f"Existing helper was kept: {path}")
     receipt = remote_hyprland.install()
     if receipt is not None:
-        print(f"Sauvegarde Hyprland : {receipt.backup}")
+        print(f"Hyprland backup: {receipt.backup}")
     directory_inode = None
     copied = {}
     try:
@@ -100,26 +100,26 @@ def install():
         warnings = cleanup_copy(dest, directory_inode, copied)
         if receipt is not None:
             warnings.extend(remote_hyprland.rollback(receipt))
-        detail = "; ".join(warnings) if warnings else "Modifications propres annulées."
-        backup_note = f" Sauvegarde Hyprland : {receipt.backup}." if receipt is not None else ""
+        detail = "; ".join(warnings) if warnings else "Changes rolled back cleanly."
+        backup_note = f" Hyprland backup: {receipt.backup}." if receipt is not None else ""
         raise RuntimeError(f"{exc}. {detail}{backup_note}") from exc
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="Vérifier sans installer")
+    parser.add_argument("--check", action="store_true", help="Check without installing")
     args = parser.parse_args()
     try:
         if args.check:
             setup.check_dependencies()
             remote_hyprland.checked_config()
-            print("Prérequis et configuration Hyprland vérifiés ; rien n'a été installé.")
+            print("Dependencies and Hyprland configuration verified; nothing was installed.")
         else:
             dest, desktop = install()
-            print(f"Adaptation copiée dans {dest}\nLanceur créé : {desktop}")
-            print("Utiliser Beamer (Serpantinum) sur les deux machines. Aucun lancement n'a été effectué.")
+            print(f"Adapter copied to {dest}\nLauncher created: {desktop}")
+            print("Use Beamer (Serpantinum) on both machines. Nothing was launched.")
     except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
-        print(f"Installation interrompue : {exc}", file=sys.stderr)
+        print(f"Installation interrupted: {exc}", file=sys.stderr)
         return 1
     return 0
 

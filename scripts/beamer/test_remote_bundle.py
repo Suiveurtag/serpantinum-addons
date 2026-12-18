@@ -51,7 +51,7 @@ def test_configerror_rollback_restores_existing_configuration(tmp_path):
 
     with patch.object(hypr, "checked_config", return_value=config), \
          patch.object(hypr, "call", side_effect=call):
-        with pytest.raises(RuntimeError, match="signale une erreur"):
+        with pytest.raises(RuntimeError, match="reports an error"):
             hypr.install()
     assert config.read_bytes() == before
     assert not (tmp_path / "config/serpantinum_beamer_remote.lua").exists()
@@ -63,7 +63,7 @@ def test_unowned_include_is_not_modified(tmp_path):
     path.parent.mkdir()
     path.write_text("# user data")
     with patch.object(hypr, "checked_config", return_value=config):
-        with pytest.raises(RuntimeError, match="existant conservé"):
+        with pytest.raises(RuntimeError, match="Existing configuration file was kept"):
             hypr.install()
     assert path.read_text() == "# user data"
 
@@ -89,7 +89,7 @@ def test_install_copies_only_bundle_and_refuses_modified_files(tmp_path, monkeyp
         assert got_desktop == desktop
         assert {p.name for p in dest.iterdir()} == set(remote_install.FILES)
         (dest / "launcher.py").write_text("user modification")
-        with pytest.raises(RuntimeError, match="différent, conservé"):
+        with pytest.raises(RuntimeError, match="Existing file differs; kept"):
             remote_install.install()
         assert (dest / "launcher.py").read_text() == "user modification"
 
@@ -122,7 +122,7 @@ def test_late_failure_rolls_back_hyprland_and_owned_copies(tmp_path, monkeypatch
          patch.object(hypr, "call", return_value=""), \
          patch.object(remote_install, "copy_owned", side_effect=copy), \
          patch.object(remote_install.setup, "install", side_effect=OSError("setup failure")):
-        with pytest.raises(RuntimeError, match="Modifications propres annulées"):
+        with pytest.raises(RuntimeError, match="Changes rolled back cleanly"):
             remote_install.install()
     assert config.read_bytes() == before
     assert not (tmp_path / "config/serpantinum_beamer_remote.lua").exists()
@@ -150,7 +150,7 @@ def test_concurrent_changes_preserved_on_failure(tmp_path, monkeypatch):
          patch.object(hypr, "checked_config", return_value=config), \
          patch.object(hypr, "call", return_value=""), \
          patch.object(remote_install.setup, "install", side_effect=fail_after_edits):
-        with pytest.raises(RuntimeError, match="modifiée entre-temps"):
+        with pytest.raises(RuntimeError, match="modified in the meantime"):
             remote_install.install()
     assert config.read_text().endswith("-- concurrent edit\n")
     assert (tmp_path / "config/serpantinum_beamer_remote.lua").exists()

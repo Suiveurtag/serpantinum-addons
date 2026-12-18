@@ -17,20 +17,20 @@ def digest(data):
 
 def update(target, source, socket):
     if socket.exists() or socket.is_symlink():
-        raise RuntimeError('Ferme Beamer (Serpantinum) avant de mettre à jour le pont.')
+        raise RuntimeError('Stop Beamer (Serpantinum) before updating the bridge.')
     if target.is_symlink() or not target.is_file():
-        raise RuntimeError(f'Pont introuvable ou symbolique : {target}')
+        raise RuntimeError(f'Bridge not found or is a symlink: {target}')
     old = target.read_bytes()
     if digest(old) == NEW:
-        return 'Le correctif est déjà installé.'
+        return 'The fix is already installed.'
     if digest(old) != OLD:
-        raise RuntimeError('Le pont existant a été modifié ; il est conservé.')
+        raise RuntimeError('The existing bridge was modified; it was kept.')
     new = source.read_bytes()
     if digest(new) != NEW:
-        raise RuntimeError('Le fichier de mise à jour ne correspond pas au correctif attendu.')
+        raise RuntimeError('The update file does not match the expected fix.')
     backup = target.with_name(target.name + '.before-cursor-fix')
     if backup.is_symlink() or (backup.exists() and backup.read_bytes() != old):
-        raise RuntimeError(f'Sauvegarde existante conservée : {backup}')
+        raise RuntimeError(f'Existing backup was kept: {backup}')
     if not backup.exists():
         with backup.open('xb') as f:
             f.write(old)
@@ -41,25 +41,25 @@ def update(target, source, socket):
             f.write(new)
         os.chmod(name, stat.S_IMODE(target.stat().st_mode))
         if target.is_symlink() or target.read_bytes() != old:
-            raise RuntimeError('Le pont a changé pendant la mise à jour ; il est conservé.')
+            raise RuntimeError('The bridge changed during the update; it was kept.')
         os.replace(name, target)
     finally:
         if os.path.exists(name):
             os.unlink(name)
-    return f'Correctif installé ; sauvegarde : {backup}'
+    return f'Fix installed; backup: {backup}'
 
 
 def main():
     try:
         runtime = os.environ.get('XDG_RUNTIME_DIR')
         if not runtime:
-            raise RuntimeError('XDG_RUNTIME_DIR absent : utilise un terminal de la session graphique.')
+            raise RuntimeError('XDG_RUNTIME_DIR is not set; use a terminal from the graphical session.')
         data = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share')
         print(update(data / 'beamer-hyprland-compat/input_bridge.py',
                      Path(__file__).with_name('input_bridge.py'),
                      Path(runtime) / 'beamer-addon/input.sock'))
     except (OSError, RuntimeError) as exc:
-        print(f'Mise à jour interrompue : {exc}', file=sys.stderr)
+        print(f'Update interrupted: {exc}', file=sys.stderr)
         return 1
     return 0
 

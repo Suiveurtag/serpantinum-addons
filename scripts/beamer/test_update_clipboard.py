@@ -28,14 +28,14 @@ def test_updates_and_can_run_twice(files):
 def test_preserves_modified_or_active_installation(files):
     dest, source, runtime = files
     (dest / 'launcher.py').write_bytes(b'user change')
-    with pytest.raises(RuntimeError, match='modifié'):
+    with pytest.raises(RuntimeError, match='modified'):
         updater.update(dest, source, runtime)
     assert (dest / 'launcher.py').read_bytes() == b'user change'
     assert not (dest / 'clipboard_bridge.py').exists()
     (dest / 'launcher.py').write_bytes(b'old')
     (runtime / 'beamer-addon').mkdir()
     (runtime / 'beamer-addon/input.sock').touch()
-    with pytest.raises(RuntimeError, match='Ferme'):
+    with pytest.raises(RuntimeError, match='Stop Beamer'):
         updater.update(dest, source, runtime)
 
 

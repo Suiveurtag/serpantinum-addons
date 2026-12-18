@@ -30,27 +30,27 @@ def replace(path, content, mode):
 
 def update(destination, source, runtime):
     if destination.is_symlink() or not destination.is_dir():
-        raise RuntimeError(f'Dossier Beamer introuvable ou symbolique : {destination}')
+        raise RuntimeError(f'Beamer directory not found or is a symlink: {destination}')
     for name in ('input.sock', 'clipboard.sock'):
         path = runtime / 'beamer-addon' / name
         if path.exists() or path.is_symlink():
-            raise RuntimeError('Ferme Beamer (Serpantinum) avant la mise à jour.')
+            raise RuntimeError('Stop Beamer (Serpantinum) before updating.')
     launcher, bridge = destination / 'launcher.py', destination / 'clipboard_bridge.py'
     if launcher.is_symlink() or not launcher.is_file():
-        raise RuntimeError('Lanceur Beamer introuvable ou symbolique.')
+        raise RuntimeError('Beamer launcher not found or is a symlink.')
     old = launcher.read_bytes()
     if digest(old) not in (OLD_LAUNCHER, NEW_LAUNCHER):
-        raise RuntimeError('Le lanceur existant a été modifié ; il est conservé.')
+        raise RuntimeError('The existing launcher was modified; it was kept.')
     new, bridge_data = (source / name for name in ('launcher.py', 'clipboard_bridge.py'))
     new, bridge_data = new.read_bytes(), bridge_data.read_bytes()
     if digest(new) != NEW_LAUNCHER or digest(bridge_data) != BRIDGE:
-        raise RuntimeError('Le contenu de mise à jour ne correspond pas à la version attendue.')
+        raise RuntimeError('The update content does not match the expected version.')
     if bridge.is_symlink() or (bridge.exists() and (not bridge.is_file() or digest(bridge.read_bytes()) != BRIDGE)):
-        raise RuntimeError('Le pont presse-papiers existant a été modifié ; il est conservé.')
+        raise RuntimeError('The existing clipboard bridge was modified; it was kept.')
     backup = launcher.with_name('launcher.py.before-clipboard-bridge')
     if digest(old) == OLD_LAUNCHER:
         if backup.is_symlink() or (backup.exists() and backup.read_bytes() != old):
-            raise RuntimeError(f'Sauvegarde existante conservée : {backup}')
+            raise RuntimeError(f'Existing backup was kept: {backup}')
         if not backup.exists():
             with backup.open('xb') as f:
                 f.write(old)
@@ -62,25 +62,25 @@ def update(destination, source, runtime):
                 f.write(bridge_data)
             created = True
         if launcher.is_symlink() or launcher.read_bytes() != old:
-            raise RuntimeError('Le lanceur a changé pendant la mise à jour ; il est conservé.')
+            raise RuntimeError('The launcher changed during the update; it was kept.')
         if digest(old) != NEW_LAUNCHER:
             replace(launcher, new, stat.S_IMODE(launcher.stat().st_mode))
     except Exception:
         if created and bridge.is_file() and not bridge.is_symlink() and bridge.read_bytes() == bridge_data:
             bridge.unlink()
         raise
-    return 'Correctif presse-papiers installé.'
+    return 'Clipboard fix installed.'
 
 
 def main():
     try:
         runtime = os.environ.get('XDG_RUNTIME_DIR')
         if not runtime:
-            raise RuntimeError('XDG_RUNTIME_DIR absent : utilise un terminal de la session graphique.')
+            raise RuntimeError('XDG_RUNTIME_DIR is not set; use a terminal from the graphical session.')
         data = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share')
         print(update(data / 'beamer-hyprland-compat', Path(__file__).resolve().parent, Path(runtime)))
     except (OSError, RuntimeError) as exc:
-        print(f'Mise à jour interrompue : {exc}', file=sys.stderr)
+        print(f'Update interrupted: {exc}', file=sys.stderr)
         return 1
     return 0
 
