@@ -1,6 +1,31 @@
 {
   "releases": [
     {
+      "version": "2.2.8",
+      "notes": [
+        {
+          "addon": "Clawd",
+          "text": "Throw him and he flies in eight different ways"
+        },
+        {
+          "addon": "Clawd",
+          "text": "Christmas Clawd: Santa hat, festive activities, a fir to decorate and a snowman"
+        },
+        {
+          "addon": "Clawd",
+          "text": "He plays in Snow Hush's snow: snow angels, snowballs and drifts"
+        },
+        {
+          "addon": "Christmas",
+          "text": "One switch turns on Clawd's whole Christmas"
+        },
+        {
+          "addon": "Calendar",
+          "text": "Lighter calendar clock and chip"
+        }
+      ]
+    },
+    {
       "version": "2.2.7",
       "title": "a catboy, clawd",
       "notes": [

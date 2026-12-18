@@ -380,7 +380,8 @@ While Clawd is off the card is only its header: every row below folds away behin
 | Shortcut | Opens Keybinds; search `clawd` there to change it |
 | Hooks | Connect / disconnect Claude Code, Codex, OpenCode and Hermes session hooks, and Claude's status relay (`stats`) |
 | Thoughts | `addonsV2ClawdThoughts`: full (default), verbs, off |
-| Accessory | `addonsV2ClawdCatboy` (default off) adds cat ears and whiskers. Takes priority over the Christmas hat while enabled. |
+| Accessory | `addonsV2ClawdCatboy` (default off) adds cat ears and whiskers. At Christmas the ears poke out under the Santa hat. |
+| Season | `christmas` (`addonsV2ClawdChristmas`, see Christmas below) and, while it is on, `snow` (`addonsV2ClawdSnow`, default on): his games in Snow Hush's snow. The Christmas banner's **Christmas Clawd** switch is the same setting. |
 | World | `addonsV2ClawdWorld` (`windows`: perching, peeking, exploring, window reactions) and `addonsV2ClawdFollow` (`follow` the cursor to other screens), both default on |
 | Reacts | `addonsV2ClawdReactions`: all (default), quiet (urgent events, bubbles, moods), off (urgent only) |
 | Chat | `addonsV2ClawdChat`, default on; the `chat` row shows the provider status; `provider` row: `codex` / `api` / `local` (`addonsV2ClawdChatProvider`, see Chat) |
@@ -390,7 +391,7 @@ so the card works in the Settings app and in the integrated `Super+Shift+P` pane
 
 ## Animations
 
-143 strips (plus the 145 of his idle activities below). Besides the idle life (`idle`, `blink`, `look_*`, `walk`, `turn`, `sit`, `sleep`,
+170 strips (plus the 159 of his idle activities below; the 27 Christmas ones are described under Christmas). Besides the idle life (`idle`, `blink`, `look_*`, `walk`, `turn`, `sit`, `sleep`,
 `drag`, `fall`, `land`, `spawn`), the idle fidgets below, petting (`petpet`, `petpetheart`, `startled`) and the working
 loops above:
 
@@ -466,8 +467,8 @@ A new fidget: its frames (first and last = the resting pose), a line in `sprites
 
 ### Idle activities
 
-His free time is mostly activities (`js/acts.mjs`, mode `act`): twelve little stories of 35 to 95 s, a camping trip and eleven
-shorter acts. One ends, he lives his ordinary life for a while, then the next begins: after 20–55 s at normal speed, 60–150 s at
+His free time is mostly activities (`js/acts.mjs`, mode `act`): twelve little stories of 35 to 95 s, a camping trip, eleven
+shorter acts and, at Christmas, two more stories. One ends, he lives his ordinary life for a while, then the next begins: after 20–55 s at normal speed, 60–150 s at
 calm, 8–25 s at active. Only on the floor (from a window top he hops down first), with no agent working and not in low motion.
 
 | Activity | What happens | Varies |
@@ -485,9 +486,12 @@ calm, 8–25 s at active. Only on the floor (from a window top he hops down firs
 | `zen` | on his mat he breathes, stands on one leg, levitates until he notices | length |
 | `sweep` | kerchief and broom along the floor, a rest, a sneeze in the dust, a dance with the broom | distance, direction |
 | `camping` | the four camp acts below in a row: photos, binoculars, campfire, nap | |
+| `tree` | Christmas: a bare fir appears in a puff; three red baubles, three gold, three blue (the high one on a hop), a gold garland bead by bead, the star set on top at the third hop; he sits and gazes at it lit up | how long he gazes |
+| `snowman` | Christmas: he pats a snowball, rolls it into a big base, lifts the middle and the head over his hat, gives it coal eyes, a carrot, stick arms, a red scarf and a top hat, waves with it in the falling snow, hugs it | how long he stays |
 
 `pick()` weighs them (the long ones come most often) and skips the last five he did. The moment counts too: `stars` only at night (20 h
-to 6 h), `garden`, `binoc` and `photo` only by day; in the rain or the snow he stays indoors; drowsy, exhausted, or once 60 % of the idle
+to 6 h), `garden`, `binoc` and `photo` only by day; in the rain or the snow he stays indoors; `tree` and `snowman` only at Christmas (the snowman
+in the snow too, never in the rain); drowsy, exhausted, or once 60 % of the idle
 delay has passed, he only does the quiet ones (`book`, `joy`, `nap`, `guitar`, `knit`, `movie`, `stars`, `zen`). The idle delay stops
 counting during an activity he began himself, so naps still come. With a clock widget on his screen he begins nothing in the last two minutes of the hour
 (he would miss the chime). Anything that needs him ends it at once: a click, a drag, the menu, an agent at work. Notifications only show
@@ -495,7 +499,7 @@ their bubble, and he dances to the music once he is done.
 
 Each is a sequence of steps; a loop strip is held for a random time and left at the end of a cycle, a one-shot plays to its end. The
 strips of the long ones are drawn by code in `scripts/clawd/activities/` (one module per activity, `kit.py` for his body and the
-palette): 113 strips, each activity on a single canvas, alone on its first and last frames. The other 32 are reproduced from
+palette): 127 strips, each activity on a single canvas, alone on its first and last frames. The other 32 are reproduced from
 reference videos:
 
 | Act | Strips |
@@ -514,6 +518,62 @@ The source files of the 32 keep a header (`fps`, `loop`, `anchor X Y`, `pal C RR
 (any activity or act name above, or any single strip name) starts one at once.
 A new activity: a module in `activities/` (imported in its `__init__.py`), its steps in `plan()`, its name and weight in `js/acts.mjs`.
 
+### Christmas
+
+`christmas` in the card (`addonsV2ClawdChristmas`, the Christmas banner's **Christmas Clawd** switch) makes it Christmas for him. Until it is
+set it follows the old hat switch (on when `addonsV2Christmas` and `addonsV2ChristmasClawdHat` both are). Everything is his own: no other
+Christmas effect needs to be on.
+
+- **The Santa hat** (`christmas-hat.png`, one hat pixel per frame pixel, 7 rows above his head's top) on every strip; with `catboy` on,
+  `christmas-catboy.png`, the cat ears poking out under the brim. Strips that show him upside down draw his body `B`, so the hat stays
+  off them (it is in the snow with his head).
+- **Work**: a festive loop per tool family, played 60 % of the time instead of the usual one (`Clawd.variants()` adds `xmas_<name>`).
+
+| Strip | fps | Looks like |
+| --- | --- | --- |
+| `xmas_work` | 6 / loop | icing a gingerbread man as tall as his knees, dot by dot, then the next one |
+| `xmas_edit` | 5 / loop | his letter to Santa under a holly sprig: three lines, signed with a heart |
+| `xmas_read` | 4 / loop | the long list unrolled to the floor: green ticks for the nice, red crosses for the naughty |
+| `xmas_bash` | 6 / loop | an elf's workshop: he hammers a toy train together, a spark at each blow |
+| `xmas_search` | 5 / loop | Santa's sack: he digs, pulls out a present, looks at it, drops it back; then a teddy bear |
+| `xmas_web` | 5 / loop | a snow globe: he shakes it and watches the snow settle on its little fir |
+| `xmas_task` | 6 / loop | wrapping a present: red paper, a gold ribbon both ways, the bow, onto the next |
+| `xmas_todo` | 3 / loop | making a list and checking it twice: a tick for each line, then a gold star |
+| `xmas_think`, `xmas_happy` | 6, 10 / once | a snowflake twinkles over his head as the idea comes; a jump in red, green and gold confetti |
+
+- **Fidgets** (`js/fidgets.mjs` `CHRISTMAS`, mixed into the usual ones, each opening and ending on `idle`'s first frame): `xmas_bell` (a big
+  gold bell, singing along), `xmas_cocoa` (blows on his mug, sips, sighs), `xmas_candy` (a candy cane), `xmas_carol` (from a red songbook),
+  `xmas_gift` (shakes a present at his ear, hugs it), `xmas_cookie` (a gingerbread man in three bites), `xmas_snowflake` (catches one on his
+  tongue: only while it snows) and the seated loop `xmas_sit_cocoa`. Drowsy, exhausted or sleepy, he mostly has cocoa.
+- **Activities**: `tree` and `snowman` (Idle activities above).
+
+#### In Snow Hush's snow
+
+With `snow` on (`addonsV2ClawdSnow`, default on) and Snow Hush snowing on his screen (mode Snow or New Year), Clawd and the Snow Hush
+engine talk through `SnowHush.qml`: 30 times a second he sends where he stands (`clawdPose`: screen, feet, width, on the ground or not,
+how much of the fresh snow gives way under him and how deep he can sink; `null` once he leaves), and the engine answers with his footing
+(`SNOWHUSH_CLAWD`: snow under him or not, its surface, where his feet rest, the deepest drift along the ground, whether it is snowing, the
+layer the snow is drawn on). His moves change the snow itself through `clawdAct`.
+
+- **He walks on top of it**: his feet rest on the trodden snow (`snowLift`, eased over 160 ms), deep snow slows his walk (down to 55 %), and
+  standing still the fresh snow slowly gives way under him. Where the snow is drawn below his layer, the part of his body under its
+  surface is cut off, so his legs disappear in it; the hat is never cut.
+- **Landings**: a fall or a hop onto snow leaves a crater and a puff, as strong as his speed.
+- **Snow on his hat** while it snows (`snowcap.png`, three sizes after 12, 35 and 75 s of snowfall). At the third he shakes it off; it
+  falls off too when he is thrown or picked up.
+- **Games** (`js/snow.mjs`, played like his activities, mode `act`): about one idle pause in three once 40 s have passed since the last,
+  when the snow under him is deep enough.
+
+| Game | Needs (cells of snow) | Strips | In the snow |
+| --- | --- | --- | --- |
+| `snowball` | 1.5 | `snow_scoop`, `snow_throw` (once or twice), sometimes `xmas_happy` | the scoop takes snow from in front of him; the ball leaves his paw on `snow_throw`'s frame 2: at the cursor when it is near (55 %), at another spot of the glass now and then, where it splats on the screen; otherwise lobbed along the ground, into the deepest drift now and then |
+| `angel` | 2.5 | `snow_angel_in`, `snow_angel` (3.5–6.5 s), `snow_angel_out` | his fall presses his shape in, his arms sweep the wings, powder as he gets up: the angel stays |
+| `dive` | 5 | `snow_dive`, `snow_stuck` (1.8–3.6 s), `snow_pop` | he first walks to the deepest drift within 900 px (6 cells or more), plunges head first, his legs kick powder up, he bursts out |
+| `dig` | 3 | `snow_dig` (2.5–5 s), then `shake` | pawfuls flung out behind him |
+
+`quickshell ipc call clawd play snowball` (or `angel`, `dive`, `dig`) starts one at once. `ipc call clawd state` shows `christmas` and
+`snow` (`snowy`, `footing`, `lift`, `depth`, `cap`); `ipc call snowHush status` shows `bridge` (2: the engine speaks it) and `clawd`.
+
 ## Sprites
 
 Frames are ASCII art in `scripts/clawd/frames/<animation>.txt`; the long activities are drawn by code in `scripts/clawd/activities/`. After editing:
@@ -527,7 +587,7 @@ Output is deterministic. Palette: transparent, body `#D97757`, eyes `#000000`,
 cream `#F0EEE6` for small props (sleep "z", ✻, keyboard, "!", paper, coin, confetti, sweat drop),
 pink `#EC5B86` for petpet hearts, pencils, ticks and confetti. The blanket strips add blanket blue `#6F8FD8`, quilting
 `#4A63B0`, pink trim `#F4B6C8` and sweat `#8FD3FF`. Frames face right; left is mirrored
-at runtime. `hand.png` (the petpet hand, 7 frames frame-locked to `petpet*`) is cut out of
+at runtime. The Christmas strips (`xmas_*`, `snow_*`) add red, green, gold, browns, white, ice, blue and grey. `hand.png` (the petpet hand, 7 frames frame-locked to `petpet*`) is cut out of
 `scripts/clawd/hand-pet.gif`'s black background by the same script; its size is in `clawd.json` → `hand`.
 `gemini.png` (the nightmare's drawing) is copied as is from `scripts/clawd/gemini.png`; its size is in `clawd.json` → `gemini`.
 
@@ -560,6 +620,9 @@ other addons are untouched.
 9. Open a floating window, drop Clawd above it: he perches on it; move the window, he rides it;
    close it: he falls and says `oops`. Move the cursor to the other screen for a few seconds:
    he walks over. `ipc call clawd state` shows `support` and `world`.
+10. Turn `christmas` on in the card: the Santa hat, festive work loops. `ipc call clawd play tree` and `play snowman`.
+    Start Snow Hush's Snow: once snow lies on his screen's floor he stands on it, sinks in deep drifts and snow settles on
+    his hat; `ipc call clawd play snowball` (also `angel`, `dive`, `dig`); `ipc call snowHush status` shows `bridge: 2`.
 
 ### Quota limits and resets
 

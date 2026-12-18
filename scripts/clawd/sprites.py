@@ -36,6 +36,12 @@ header in frames/<anim>.txt (# comments, fps, loop, anchor X Y = the cell of his
 and their own canvas: the manifest entry has w/h, and its grip = [anchor x, his feet row] (boat/broom: the bottom of the canvas).
 Long activities (activities/: cook, game, garden, paint, guitar, gym, tower, knit, movie, stars, zen, sweep) are specials drawn by code, not
 ASCII frames: same manifest entry, grip = [his middle, the bottom of the canvas].
+lot 14 (Christmas, Clawd.christmas): xmas_* = a festive working loop per tool family (xmas_work, xmas_edit...: Clawd.variants mixes them in),
+festive think / happy one-shots and fidgets (each opens and ends on idle's first frame), a seated cocoa loop (xmas_sit_cocoa); snow_* = his
+games in Snow Hush's snow (snow_throw lets go of the ball on frame 2; snow_dive / snow_stuck / snow_pop: head first in a drift, his body drawn
+'B', the body colour that is never taken for his head: no hat in there). All on the XMAS palette: red 'r' 'R', green 'e' 'E', gold 'q' 'Q',
+browns 't' 'T' 'u', white 'w', ice 'y', blue 'b', grey 'g'. christmas-catboy.png = the Santa hat with the cat ears poking out under it and the
+whiskers (drawn like the hat, 7 rows above the head's top); snowcap.png = the snow settling on the hat, three levels (13x10, 2 rows above it).
 Usage: sprites.py [--check]  (--check exits 1 when payload/clawd/sprites differs from the frames)"""
 import io
 import json
@@ -115,6 +121,13 @@ ANIMS = {
     'fly_super': (10, True), 'fly_flail': (12, True), 'fly_joy': (8, True), 'fly_ball': (10, True), 'fly_star': (6, True), 'fly_swim': (8, True),
     'fly_chill': (4, True), 'fly_apex': (14, False), 'wall_splat': (12, False),
     'land_face': (8, False), 'land_sit': (7, False), 'land_tada': (9, False), 'land_hero': (8, False), 'land_roll': (14, False),
+    # lot 14: Christmas (working loops, think / happy, fidgets, the seated cocoa), then his games in Snow Hush's snow
+    'xmas_work': (6, True), 'xmas_edit': (5, True), 'xmas_read': (4, True), 'xmas_bash': (6, True), 'xmas_search': (5, True),
+    'xmas_web': (5, True), 'xmas_task': (6, True), 'xmas_todo': (3, True), 'xmas_think': (6, False), 'xmas_happy': (10, False),
+    'xmas_bell': (8, False), 'xmas_cocoa': (6, False), 'xmas_candy': (8, False), 'xmas_carol': (6, False), 'xmas_gift': (8, False),
+    'xmas_cookie': (8, False), 'xmas_snowflake': (6, False), 'xmas_sit_cocoa': (3, True),
+    'snow_scoop': (8, False), 'snow_throw': (12, False), 'snow_dive': (10, False), 'snow_stuck': (6, True), 'snow_pop': (10, False),
+    'snow_angel_in': (8, False), 'snow_angel': (5, True), 'snow_angel_out': (8, False), 'snow_dig': (10, True),
 }
 BLAST = {**PALETTE, **{k: tuple(bytes.fromhex(v)) + (255,) for k, v in {
     'a': 'e8946c', 'b': 'f4b68e', 'c': 'fcddc2', 'w': 'ffffff', 'v': '6e3bff'}.items()}}
@@ -134,6 +147,12 @@ SPECIALS = ('book_idle', 'book_blink', 'bike_ride', 'broom_fly', 'boat_idle', 'b
 SLEEPY = {**PALETTE, **{k: tuple(bytes.fromhex(v)) + (255,) for k, v in {'b': '6f8fd8', 'n': '4a63b0', 'p': 'f4b6c8', 'y': '8fd3ff'}.items()}}
 SLEEPY_CLIPS = {'sleep_blanket_in', 'sleep_blanket', 'sleep_blanket_roll', 'sleep_blanket_out', 'sleep_jolt', 'cry'}
 NEW = {'nuke', 'dead', 'dead_land', 'revive', 'tada', 'recharge', 'conduct', 'surge'}
+XMAS = {**PALETTE, 'B': PALETTE['#'], **{k: tuple(bytes.fromhex(v)) + (255,) for k, v in {
+    'r': 'E5484D', 'R': 'A92D35', 'e': '6DB35F', 'E': '3F7D45', 'q': 'FFD56B', 'Q': 'D99A2B', 't': '5D3A1E', 'T': '8A5A33', 'u': 'C98F55',
+    'w': 'FFFFFF', 'y': '8FD3FF', 'b': '6F8FD8', 'g': '8C8782'}.items()}}
+XMAS_CLIPS = {name for name in ANIMS if name.startswith(('xmas_', 'snow_'))}
+HAT = {'.': (0, 0, 0, 0), 'r': (192, 43, 51, 255), 'R': (234, 67, 72, 255), 's': (131, 27, 41, 255), 'w': (255, 249, 234, 255),
+       'c': (223, 208, 195, 255), 'k': (55, 39, 57, 255), 'p': (255, 149, 170, 255), 'n': (255, 255, 255, 255), 'i': (205, 226, 242, 255)}
 HAND = Path(__file__).resolve().parent/'hand-pet.gif'
 GEMINI = Path(__file__).resolve().parent/'gemini.png'
 PIRATE = Path(__file__).resolve().parent/'pirate'
@@ -252,7 +271,7 @@ def build():
     files = {}
     manifest = {'frame': {'w': W, 'h': H}, 'animations': {}}
     for name, (fps, loop, *grip) in ANIMS.items():
-        palette = BLAST if name == 'explode' else LIMIT if name in NEW else SLEEPY if name in SLEEPY_CLIPS else PALETTE
+        palette = BLAST if name == 'explode' else LIMIT if name in NEW else SLEEPY if name in SLEEPY_CLIPS else XMAS if name in XMAS_CLIPS else PALETTE
         blocks = frames(name, palette=palette)
         files[f'{name}.png'] = png(blocks, palette=palette)
         manifest['animations'][name] = {'file': f'{name}.png', 'frames': len(blocks), 'fps': fps, 'loop': loop}
@@ -312,10 +331,58 @@ def build():
         '..rrRRRRRRsc.',
         '.cwwwwwwwwwc.',
         '.ccccccccccc.',
-    ]], 13, 8, {
-        '.': (0, 0, 0, 0), 'r': (192, 43, 51, 255), 'R': (234, 67, 72, 255),
-        's': (131, 27, 41, 255), 'w': (255, 249, 234, 255), 'c': (223, 208, 195, 255),
-    })
+    ]], 13, 8, HAT)
+    # The hat with the catboy's ears poking out under its brim, leaning out, and his whiskers: drawn like the hat, 7 rows above his head.
+    files['christmas-catboy.png'] = png([[
+        '..........rrrr.....',
+        '.........rrRRrs....',
+        '........rrRRRRs....',
+        '.kk....rrRRRRsswkk.',
+        '.kpk..rrRRRRRscwpk.',
+        '.kppkrrRRRRRRsckppk',
+        '..kpcwwwwwwwwwckpk.',
+        '...kccccccccccck...',
+        '...................',
+        'ww...............ww',
+        '..ww...........ww..',
+        'www.............www',
+    ]], 19, 12, HAT)
+    # Snow settling on the hat while it snows (ClawdOverlay: the pet's snowCap picks the level): a dusting, a cap, a heap.
+    # Drawn over the hat, two rows above it; 'n' snow, 'i' its shade.
+    files['snowcap.png'] = png([[
+        '.............',
+        '.............',
+        '........nn...',
+        '.............',
+        '......n......',
+        '.............',
+        '....n........',
+        '.............',
+        '..n.....n....',
+        '.............',
+    ], [
+        '.............',
+        '.......nnnn..',
+        '.......inni..',
+        '......n......',
+        '.....n.......',
+        '....n........',
+        '...n.........',
+        '..n..........',
+        '.nnnnnnnnnn..',
+        '.............',
+    ], [
+        '........nn...',
+        '......nnnnnn.',
+        '......nnnnni.',
+        '.....nnin....',
+        '....nni......',
+        '...nni.......',
+        '..nni........',
+        '.nni.........',
+        'nnnnnnnnnnnn.',
+        '.iiiiiiiiii..',
+    ]], 13, 10, HAT)
     files['gemini.png'] = GEMINI.read_bytes()
     gw, gh = Image.open(GEMINI).size
     manifest['gemini'] = {'file': 'gemini.png', 'w': gw, 'h': gh}

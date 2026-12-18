@@ -22,7 +22,7 @@ for (const name of NAMES) {
 }
 assert.deepEqual(plan('nope', rnd), []);
 // the long activities last: 30 s at least, two minutes at most, and every strip drawn for them is played by one of them
-const LONG = ['camping', 'cook', 'game', 'garden', 'paint', 'guitar', 'gym', 'tower', 'knit', 'movie', 'stars', 'zen', 'sweep'];
+const LONG = ['camping', 'cook', 'game', 'garden', 'paint', 'guitar', 'gym', 'tower', 'knit', 'movie', 'stars', 'zen', 'sweep', 'tree', 'snowman'];
 const played = new Set();
 for (const name of LONG) {
   for (let n = 0; n < 200; n++) {
@@ -51,6 +51,14 @@ for (const mood of ['rain', 'snow']) assert.ok(left({ mood }).includes('cook') &
 for (const state of [{ mood: 'drowsy' }, { mood: 'exhausted' }, { sleepy: true }]) assert.ok(left(state).includes('book') && !left(state).includes('gym'));
 for (const mood of ['', 'rain', 'snow', 'drowsy', 'exhausted']) for (const sleepy of [false, true]) for (const night of [false, true]) assert.ok(left({ mood, sleepy, night }).length >= 5, `${mood} ${sleepy} ${night}`);
 for (let i = 0; i < 200; i++) assert.ok(suits(pick('', rnd, null, { mood: 'rain', night: true }), { mood: 'rain', night: true }));
+// Christmas: the fir and the snowman only then; the snowman out in the snow, not in the rain; the fir indoors whatever the weather
+for (const state of [{}, { mood: 'snow' }, { night: true }]) assert.ok(!left(state).includes('tree') && !left(state).includes('snowman'));
+assert.ok(left({ christmas: true }).includes('tree') && left({ christmas: true }).includes('snowman'));
+assert.ok(left({ christmas: true, mood: 'snow' }).includes('snowman') && left({ christmas: true, mood: 'rain' }).includes('tree') && !left({ christmas: true, mood: 'rain' }).includes('snowman'));
+assert.ok(!left({ christmas: true, sleepy: true }).includes('tree'));   // too tired for it
+let merry = 0;
+for (let i = 0; i < 2000; i++) if (['tree', 'snowman'].includes(pick('', rnd, null, { christmas: true }))) merry++;
+assert.ok(merry > 150, `Christmas ones: ${merry}`);
 // the faster his speed setting, the shorter the wait
 const wait = speed => { let t = 0; for (let i = 0; i < 300; i++) t += gap(speed, rnd); return t / 300; };
 assert.ok(wait('active') < wait('normal') && wait('normal') < wait('calm') && gap('nope', () => 0) === gap('normal', () => 0));

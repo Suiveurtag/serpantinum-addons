@@ -38,7 +38,7 @@ QtObject {
         }
         return 0;
     }
-    readonly property bool active: !stale && !!data && (data.combined.dashboard ? !!data.active : (!!data.active || Clawd.sessionChoices.some(session => session.phase === "work")))
+    readonly property bool active: !stale && !!data && (data.combined.dashboard ? !!data.active : (!!data.active || Clawd.anyWorking))
     readonly property bool complete: !stale && !!data && data.combined.complete
 
     function compact(n) {
@@ -94,7 +94,7 @@ QtObject {
     }
     property Timer clock: Timer {
         interval: 30000
-        running: true
+        running: !!root.data
         repeat: true
         onTriggered: root.now = Date.now() / 1000
     }

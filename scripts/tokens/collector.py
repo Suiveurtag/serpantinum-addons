@@ -34,7 +34,7 @@ CODEX = Path(os.environ.get('TOKENS_CODEX_HOME') or os.environ.get('CODEX_HOME')
 CLAUDE = Path(os.environ.get('TOKENS_CLAUDE_HOME') or HOME/'.claude')/'projects'
 STATE = Path(os.environ.get('TOKENS_STATE_DIR') or HOME/'.local/state/serpantinum/tokens')
 CODEX_CMD = os.environ.get('TOKENS_CODEX_CMD') or 'codex'
-SCAN = 3          # safety net: longest wait between scans when inotify reports nothing (or is unavailable)
+SCAN = 10         # safety net: longest wait between scans when inotify reports nothing (or is unavailable)
 SYNC = 600        # seconds between account syncs
 ACTIVE = 8        # seconds a token event keeps the live indicator on
 PRUNE = 400 * 86400
@@ -47,6 +47,7 @@ LLAMA_EVERY = 1       # seconds between llama.cpp /metrics reads (no file to wat
 HERMES_DB = Path(os.environ.get('TOKENS_HERMES_DB') or HOME/'.hermes/state.db')
 HERMES_EVERY = 0.25  # seconds between reads of Hermes' session database (live indicator only, no totals)
 DASH_EVERY = 3
+TREE_SCAN = 30    # full log directory walk interval (inotify CREATE events trigger one sooner)
 
 
 class NoDashboardRedirect(urllib.request.HTTPRedirectHandler):
@@ -58,11 +59,34 @@ def dashboard_opener():
     return urllib.request.build_opener(NoDashboardRedirect(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
 
-def dashboard_settings():
+_settings_cache = (None, {})
+
+
+def load_settings():
+    """Parsed settings.json, re-read only when the file itself changes."""
+    global _settings_cache
+    try:
+        st = SETTINGS.stat()
+    except OSError:
+        return {}
+    key = (str(SETTINGS), st.st_ino, st.st_mtime_ns, st.st_size)
+    if _settings_cache[0] == key:
+        return _settings_cache[1]
     try:
         settings = json.loads(SETTINGS.read_text())
+        if not isinstance(settings, dict):
+            settings = {}
+    except (OSError, ValueError):
+        settings = {}
+    _settings_cache = (key, settings)
+    return settings
+
+
+def dashboard_settings():
+    settings = load_settings()
+    try:
         return settings.get('addonsV2TokensDashboard', False) is True, settings.get('addonsV2TokensDashboardUrl', 'https://dash.brighter-builds.com').strip().rstrip('/')
-    except (OSError, ValueError, AttributeError):
+    except AttributeError:
         return False, 'https://dash.brighter-builds.com'
 
 
@@ -115,26 +139,17 @@ CREATE TABLE IF NOT EXISTS llama_seen(id INTEGER PRIMARY KEY CHECK(id=1), prompt
 
 def option_enabled(source):
     key, default = OPTIONS[source]
-    try:
-        return json.loads(SETTINGS.read_text()).get(key, default) is True
-    except (OSError, ValueError, AttributeError):
-        return default
+    return load_settings().get(key, default) is True
 
 
 def account_scope():
     """Codex total scope: True = the account's lifetime total (every device, synced), False = only the tokens run on this PC."""
-    try:
-        return json.loads(SETTINGS.read_text()).get('addonsV2TokensCodexAccount', True) is not False
-    except (OSError, ValueError, AttributeError):
-        return True
+    return load_settings().get('addonsV2TokensCodexAccount', True) is not False
 
 
 def llama_url():
     """Where llama-server answers: the URL set in the Addons settings, else TOKENS_LLAMACPP_URL, else 127.0.0.1:8080."""
-    try:
-        value = json.loads(SETTINGS.read_text()).get('addonsV2TokensLlamaCppUrl')
-    except (OSError, ValueError, AttributeError):
-        value = None
+    value = load_settings().get('addonsV2TokensLlamaCppUrl')
     return value.strip() if isinstance(value, str) and value.strip() else LLAMA_URL
 
 
@@ -168,16 +183,24 @@ def hermes_marker():
 
 
 def llama_counters(url):
-    """Lifetime prompt and generated token counters of a llama-server started with --metrics."""
+    """Lifetime prompt and generated token counters of a llama-server started with --metrics (one request)."""
     with urllib.request.urlopen(url.rstrip('/') + '/metrics', timeout=1) as reply:
         text = reply.read().decode('utf-8', 'replace')
     found = {}
+    active = False
     for line in text.splitlines():
         name, _, value = line.partition(' ')
         if name in ('llamacpp:prompt_tokens_total', 'llamacpp:tokens_predicted_total'):
             found[name] = int(float(value))
+        elif name in ('llamacpp:requests_processing', 'llamacpp:requests_deferred'):
+            try:
+                if float(value) > 0:
+                    active = True
+            except ValueError:
+                pass
     if len(found) != 2:
         raise ValueError('no llama.cpp token counters (start llama-server with --metrics)')
+    llama_counters.last_active = active
     return found['llamacpp:prompt_tokens_total'], found['llamacpp:tokens_predicted_total']
 
 
@@ -186,6 +209,7 @@ class Watcher:
     MASK = 0x2 | 0x80 | 0x100 | 0x8   # MODIFY | MOVED_TO | CREATE | CLOSE_WRITE
 
     def __init__(self):
+        self.rescan = False
         try:
             self.fd = ctypes.CDLL(None, use_errno=True).inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
             self.add_watch = ctypes.CDLL(None, use_errno=True).inotify_add_watch
@@ -196,9 +220,12 @@ class Watcher:
 
     def add(self, path):
         if self.fd is not None:
-            self.add_watch(self.fd, os.fsencode(path), self.MASK)   # failure (missing dir, watch limit) is covered by the SCAN safety net
+            return self.add_watch(self.fd, os.fsencode(path), self.MASK) >= 0   # failure (missing dir, watch limit) is covered by the SCAN safety net
+        return False
 
     def add_tree(self, root):
+        if self.fd is None:
+            return
         for dirpath, _, _ in os.walk(root):
             self.add(dirpath)
 
@@ -211,8 +238,16 @@ class Watcher:
             return False
         time.sleep(0.05)           # let a burst of appended lines land, then handle it in one pass
         try:
-            while os.read(self.fd, 65536):
-                pass
+            while True:
+                data = os.read(self.fd, 65536)
+                if not data:
+                    break
+                offset = 0
+                while offset + 16 <= len(data):
+                    wd, mask, cookie, name_len = struct.unpack_from('iIII', data, offset)
+                    offset += 16 + name_len
+                    if mask & (0x100 | 0x80):   # CREATE | MOVED_TO: new files or directories may need watching
+                        self.rescan = True
         except BlockingIOError:
             pass
         return True
@@ -261,14 +296,19 @@ class Collector:
         self.pub_at = 0.0
         self.importing = False
         self.enabled = {name: option_enabled(name) for name in OPTIONS}
+        self.watcher = None       # set by the daemon: caches the directory tree and watches for new files
+        self.tree = []
+        self.tree_scanned = 0.0
         self.opencode_at = 0.0
         self.opencode_error = None
+        self.opencode_signature = None
         self.llama_at = 0.0
         self.llama_error = None
         self.llama_active = False
         self.opencode_seen_totals = None   # session id -> total at the previous read: a growing total means a running turn
         self.hermes_at = 0.0
         self.hermes_marker = None
+        self.hermes_signature = None
         self.dashboard_at = 0.0
         self.dashboard_result = None
         self.dashboard_thread = None
@@ -281,17 +321,32 @@ class Collector:
         return row[0] if row else None
 
     # ---- logs ----
-    def files(self):
+    def discover(self):
+        found = []
         for root, kind in ((CODEX, 'codex'), (CLAUDE, 'claude')):
-            if not self.enabled.get(kind):
-                continue
             for dirpath, _, names in os.walk(root):
                 for name in names:
                     if name.endswith('.jsonl'):
-                        yield os.path.join(dirpath, name), kind
+                        found.append((os.path.join(dirpath, name), kind))
+        return found
+
+    def files(self):
+        for path, kind in self.tree:
+            if self.enabled.get(kind):
+                yield path, kind
 
     def scan(self):
         self.enabled = {name: option_enabled(name) for name in OPTIONS}
+        watcher = self.watcher
+        now = time.time()
+        if (watcher is None or not self.tree_scanned or now - self.tree_scanned >= TREE_SCAN
+                or watcher.rescan or watcher.fd is None):
+            self.tree = self.discover()
+            self.tree_scanned = now
+            if watcher is not None:
+                watcher.rescan = False
+                for root in (CODEX, CLAUDE):
+                    watcher.add_tree(root)
         changed = False
         todo = []
         for path, kind in self.files():
@@ -445,33 +500,52 @@ class Collector:
         self.db.execute("INSERT INTO meta VALUES('last_event', ?) ON CONFLICT(k) DO UPDATE SET v=?", (str(self.last_event),) * 2)
 
     # ---- other tools ----
+    def db_signature(self, path):
+        parts = []
+        for candidate in (path, Path(str(path) + '-wal')):
+            try:
+                st = candidate.stat()
+                parts.append((st.st_ino, st.st_mtime_ns, st.st_size))
+            except OSError:
+                parts.append(None)
+        return tuple(parts)
+
     def poll_sources(self):
         now = time.time()
         if self.enabled.get('opencode') and now - self.opencode_at >= OPENCODE_EVERY:
             self.opencode_at = now
-            try:
-                totals = opencode_totals()
-                if self.opencode_seen_totals is not None and any(total > self.opencode_seen_totals.get(sid, 0) for sid, total in totals.items()):
-                    self.mark_live()           # a token count grew: an opencode turn is running
-                self.opencode_seen_totals = totals
-                for sid, total in totals.items():
-                    # max(): a session never gives back tokens it already showed, even once opencode deletes it
-                    self.db.execute('INSERT INTO opencode_seen VALUES(?,?) ON CONFLICT(id) DO UPDATE SET total=max(total, excluded.total)', (sid, total))
-                self.opencode_error = None
-            except (sqlite3.Error, OSError, ValueError) as error:
-                self.opencode_error = 'unreadable'     # the exception text can carry the database path: keep it out of state.json
-            self.db.commit()
+            signature = self.db_signature(OPENCODE_DB)
+            if (self.opencode_seen_totals is None or self.opencode_error is not None
+                    or signature != self.opencode_signature):
+                try:
+                    totals = opencode_totals()
+                    if self.opencode_seen_totals is not None and any(total > self.opencode_seen_totals.get(sid, 0) for sid, total in totals.items()):
+                        self.mark_live()           # a token count grew: an opencode turn is running
+                    self.opencode_seen_totals = totals
+                    for sid, total in totals.items():
+                        # max(): a session never gives back tokens it already showed, even once opencode deletes it
+                        self.db.execute('INSERT INTO opencode_seen VALUES(?,?) ON CONFLICT(id) DO UPDATE SET total=max(total, excluded.total)', (sid, total))
+                    self.opencode_error = None
+                    self.opencode_signature = signature
+                except (sqlite3.Error, OSError, ValueError) as error:
+                    self.opencode_error = 'unreadable'     # the exception text can carry the database path: keep it out of state.json
+                    self.opencode_signature = None
+                self.db.commit()
         if now - self.hermes_at >= HERMES_EVERY:
             self.hermes_at = now
-            try:
-                marker = hermes_marker()
-            except (sqlite3.Error, OSError):
-                marker = None                  # locked or unreadable: judged again on the next read
-            if marker is not None:
-                if self.hermes_marker is not None and marker != self.hermes_marker:
-                    self.mark_live()           # a message or a token count moved: a Hermes turn is running
-                self.hermes_marker = marker
-        if self.enabled.get('llamacpp') and now - self.llama_at >= LLAMA_EVERY:
+            signature = self.db_signature(HERMES_DB)
+            if signature != self.hermes_signature:
+                try:
+                    marker = hermes_marker()
+                except (sqlite3.Error, OSError):
+                    marker = None                  # locked or unreadable: judged again on the next read
+                else:
+                    self.hermes_signature = signature
+                    if marker is not None:
+                        if self.hermes_marker is not None and marker != self.hermes_marker:
+                            self.mark_live()           # a message or a token count moved: a Hermes turn is running
+                        self.hermes_marker = marker
+        if self.enabled.get('llamacpp') and now - self.llama_at >= (5 if self.llama_error else LLAMA_EVERY):
             self.llama_at = now
             try:
                 prompt, predicted = llama_counters(llama_url())
@@ -479,12 +553,7 @@ class Collector:
                 self.llama_active = False
                 self.llama_error = 'not running'        # server not running: nothing is added until it answers again (no URL in state.json)
                 return
-            try:
-                    with urllib.request.urlopen(llama_url().rstrip('/') + '/metrics', timeout=1) as reply:
-                        metrics = reply.read().decode('utf-8', 'replace')
-                    self.llama_active = any(float(line.split()[-1]) > 0 for line in metrics.splitlines() if line.startswith(('llamacpp:requests_processing ', 'llamacpp:requests_deferred ')))
-            except (OSError, ValueError):
-                self.llama_active = False
+            self.llama_active = bool(getattr(llama_counters, 'last_active', False))
             self.llama_error = None
             row = self.db.execute('SELECT prompt, predicted, total FROM llama_seen WHERE id=1').fetchone()
             if row is None:
@@ -669,19 +738,30 @@ def main():
         collector.sync()
         print(json.dumps(collector.publish(True), indent=1))
         return
+    watcher = Watcher()
+    collector.watcher = watcher
+    watched = [OPENCODE_DB.parent, HERMES_DB.parent, SETTINGS.parent]
     collector.sync()
     collector.scan()
     collector.publish(True)
     pruned = time.time()
-    watcher = Watcher()
+    watched_at = 0.0
     while True:
-        for root in (CODEX, CLAUDE):
-            watcher.add_tree(root)           # also picks up directories created since the last pass
-        for path in (OPENCODE_DB.parent, HERMES_DB.parent):
-            watcher.add(path)
-        wait = min(SCAN, LLAMA_EVERY) if collector.enabled.get('llamacpp') or dashboard_settings()[0] else SCAN
-        if time.time() - collector.last_event < ACTIVE:   # wake exactly when the live dot must go out
-            wait = min(wait, max(0.05, collector.last_event + ACTIVE - time.time() + 0.05))
+        if time.time() - watched_at >= TREE_SCAN:
+            for path in watched:
+                watcher.add(path)            # retry parent directories that did not exist yet
+            watched_at = time.time()
+        now = time.time()
+        wait = SCAN
+        if collector.enabled.get('llamacpp'):
+            wait = min(wait, 5 if collector.llama_error else LLAMA_EVERY)
+        if dashboard_settings()[0]:
+            wait = min(wait, 10 if collector.dashboard_error == 'authentication' else DASH_EVERY)
+        if collector.enabled.get('codex') and account_scope() and collector.sync_at:
+            interval = SYNC * min(2 ** collector.sync_fails, 6) if collector.sync_fails else SYNC
+            wait = min(wait, max(1.0, collector.sync_at + interval - now))
+        if now - collector.last_event < ACTIVE:   # wake exactly when the live dot must go out
+            wait = min(wait, max(0.05, collector.last_event + ACTIVE - now + 0.05))
         watcher.wait(wait)
         collector.scan()
         if collector.due():

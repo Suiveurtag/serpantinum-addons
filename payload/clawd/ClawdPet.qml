@@ -9,6 +9,7 @@ import "js/acts.mjs" as Acts
 import "js/dreams.mjs" as Dreams
 import "js/fidgets.mjs" as Fidgets
 import "js/flights.mjs" as Flights
+import "js/snow.mjs" as Snow
 
 // Clawd himself, in global logical pixels: x/y is his top-left corner, every ClawdOverlay draws him from here.
 // mode: spawn, idle, walk, turn, sit, sleep, drag, fall, land, play, work (an agent session is busy: Clawd.activity,
@@ -27,6 +28,10 @@ import "js/flights.mjs" as Flights
 // act (an idle activity on the floor: he cooks, plays a video game, gardens, reads... a sequence of strips on their own canvas, js/acts.mjs).
 // Idle fidgets (js/fidgets.mjs) are plain strips played in his resting modes: a one-shot in idle or perch (yawn, stretch, bubble, butterfly...),
 // a seated loop in sit (sit_sway, sit_gaze); they end like a blink does, back in his resting pose.
+// Christmas (Clawd.christmas): his Santa hat (ClawdOverlay), festive variants of his loops (Clawd.variant), festive fidgets. In Snow Hush's
+// snow (snowy: Clawd.snowPlay, its engine running in a snowy mode, js/snow.mjs): he stands on the trodden snow (snowLift raises his
+// sprite), sinks into it, wades slower through deep snow, lands in it, and plays the games of Snow.NAMES (act mode): snowballs at the
+// glass or along the ground, an angel, a dive head first into a drift, digging; snow settles on his hat (snowCap) and he shakes it off.
 // mood: '' | drowsy | exhausted | rain | snow, a lasting state from the shell (dim light, low battery, weather): slower, calmer, sits tired,
 // under an umbrella or shivering.
 // support = what he stands on: null (the floor of `here`) | {kind: "win", id, dx} (dx = contact x - window x;
@@ -154,7 +159,21 @@ Item {
 
     // Working loops that have a variant, and how fast his hands go (the lead session's effort).
     readonly property var families: ["work", "edit", "read", "bash", "search", "web", "task", "todo"]
-    readonly property real speed: mode === "dance" ? beat : mode === "work" && families.indexOf(animation.replace(/_\d+$/, "")) >= 0 ? Clawd.effortSpeed : 1
+    readonly property real speed: mode === "dance" ? beat : mode === "work" && families.indexOf(animation.replace(/_\d+$/, "").replace(/^xmas_/, "")) >= 0 ? Clawd.effortSpeed : 1
+
+    // Snow Hush (an optional shell tool, like Clawd himself): its engine knows him once it says so (bridge 2).
+    readonly property var snowHush: typeof SnowHush !== "undefined" ? SnowHush : null
+    readonly property bool snowy: Clawd.snowPlay && !!snowHush && snowHush.bridge >= 2 && snowHush.snowy && !!here
+    readonly property var footing: snowy && snowHush.footing && snowHush.footing.output === Clawd.screenName ? snowHush.footing : null
+    property real snowLift: 0      // px his sprite stands above his support: the trodden snow under his feet (eased)
+    property real snowDepth: 0     // px of snow round his legs
+    property real snowCap: 0       // seconds of snowfall settled on his hat (Snow.capLevel)
+    readonly property int capLevel: Snow.capLevel(snowCap)
+    property real stillAt: Date.now()  // ms when he last moved: standing still, he slowly sinks in
+    property var snowAim: null     // where the snowball he is making goes (Snow.aim)
+    property var lastSnow: []      // his last games in the snow, newest last
+    property real snowAt: 0        // ms when the last one ended
+    Behavior on snowLift { NumberAnimation { duration: 160; easing.type: Easing.OutQuad } }
 
     function display(name) { return displays.find(d => d.id === name) || null; }
     function displayAt(gx, gy) { return World.displayAt(displays, gx, gy); }
@@ -282,6 +301,8 @@ Item {
         const r = Math.random(), rest = (r - chance) / (1 - chance);
         if (chatOpen) enterChat();
         else if (menuOpen) enter(support ? "perch" : "idle", support ? "perch" : "idle");
+        else if (capLevel >= 3 && !support && !Clawd.lowMotion && has("shake")) shakeOff();
+        else if (snowReady() && Math.random() < 0.35 && snowPlay()) return;
         else if (actReady() && (support ? Math.random() < 0.5 && hopDown(0) : startAct(""))) return;  // from a window he comes down for it first
         else if (r < chance) { if (!(r < chance / 4 && explore())) walk(); }  // a quarter of his walks explore
         else if (support) {
@@ -299,7 +320,8 @@ Item {
     // mode, a mood that allows none, sprites not regenerated yet).
     function fidget(pose) {
         if (Clawd.lowMotion) return "";
-        const name = Fidgets.pick(pose, { mood, sleepy: !mood && sleepy(), prev: fidgets[pose] || "" }, Math.random, has);
+        const name = Fidgets.pick(pose, { mood, sleepy: !mood && sleepy(), prev: fidgets[pose] || "", christmas: Clawd.christmas,
+                                          snowing: !!footing && footing.snowing > 0.05 }, Math.random, has);
         if (name) fidgets = Object.assign({}, fidgets, { [pose]: name });
         return name;
     }
@@ -310,25 +332,28 @@ Item {
             && Date.now() - actAt > actGap && !(new Date().getMinutes() >= 58 && widgetOn("clock"));  // the hour is about to strike: busy, he would miss it
     }
     // name: the one asked for (IPC play), or "" for one that suits the moment. False when there is none.
+    function planOf(name, rnd) { return Snow.NAMES.indexOf(name) >= 0 ? Snow.plan(name, rnd) : Acts.plan(name, rnd); }
     function startAct(name) {
-        const has2 = n => Acts.plan(n, () => 0.5).every(s => has(s.clip)), hour = new Date().getHours();
-        const pick = name || Acts.pick(lastActs, Math.random, has2, { mood, sleepy: sleepy(), night: hour >= 20 || hour < 6 });
+        const has2 = n => planOf(n, () => 0.5).every(s => has(s.clip)), hour = new Date().getHours();
+        const pick = name || Acts.pick(lastActs, Math.random, has2, { mood, sleepy: sleepy(), night: hour >= 20 || hour < 6, christmas: Clawd.christmas });
         if (!pick || !has2(pick) || !here) return false;
         if (name) touch();
         drowsy.stop();
         target = null;
         intent = null;
-        lastActs = lastActs.concat([pick]).slice(-5);
+        if (Snow.NAMES.indexOf(pick) >= 0) lastSnow = lastSnow.concat([pick]).slice(-3);
+        else lastActs = lastActs.concat([pick]).slice(-5);
         // their props stand in front of him: near a screen edge he turns his back to it
-        const reach = 60 * Clawd.unit(Clawd.manifest.animations[Acts.plan(pick, () => 0.5)[0].clip]), mid = x + width / 2;
+        const reach = 60 * Clawd.unit(Clawd.manifest.animations[planOf(pick, () => 0.5)[0].clip]), mid = x + width / 2;
         const dir = here.x + here.w - mid < reach ? -1 : mid - here.x < reach ? 1 : Math.random() < 0.5 ? -1 : 1;
-        act = { name: pick, steps: Acts.plan(pick, Math.random), i: -1, at: Date.now(), dir };
+        act = { name: pick, steps: planOf(pick, Math.random), i: -1, at: Date.now(), dir };
         actNext();
         return true;
     }
     // It ended or something interrupted it: the wait before the next one begins, and the nap clock goes on from where it stopped.
     function actOver() {
         const now = Date.now();
+        if (Snow.NAMES.indexOf(act.name) >= 0) { snowAt = now; snowAim = null; }
         touchedAt = Math.min(now, touchedAt + now - act.at);
         idled = now - touchedAt;
         act = null;
@@ -342,6 +367,7 @@ Item {
         const i = act.i + 1;
         if (i >= act.steps.length) return idle();
         const s = act.steps[i], a = act;
+        if (s.clip === "snow_scoop") { snowAim = aimSnowball(); if (snowAim) a.dir = snowAim.dir; }  // he faces where it goes
         let dir = a.dir;
         if (s.go) {  // walk toward the side with more room, the strips face right: mirrored going left
             const left = x - here.x, right = here.x + here.w - (x + width);
@@ -370,6 +396,78 @@ Item {
         }
     }
     function actLooped() { if (mode === "act" && act && act.until && Date.now() >= act.until) actNext(); }
+
+    // In the snow (snowy): a game now and then, on the floor, when the snow there is deep enough for one (js/snow.mjs).
+    function snowReady() {
+        return snowy && !!footing && footing.snow && !support && !Clawd.lowMotion && !Clawd.activity && !tired && !menuOpen && !journalOpen
+            && !chatOpen && !grab && !owned() && grounded() && Date.now() - snowAt > 40000;
+    }
+    function snowPlay() {
+        const drift = footing.drift || [0, 0];
+        const pick = Snow.choose({ depth: footing.surface / Clawd.scale, drift: { dx: drift[0] - contact().x, depth: drift[1] / Clawd.scale }, recent: lastSnow }, Math.random);
+        if (!pick.name || !planOf(pick.name, () => 0.5).every(s => has(s.clip))) return false;
+        if (Math.abs(pick.walk) < 8) return startAct(pick.name);
+        const s = stand();
+        return !!s && walkTo(Math.max(s.x0, Math.min(s.x1, x + pick.walk)), { kind: "snow", play: pick.name });  // to the drift first
+    }
+    function aimSnowball() {
+        if (!here) return null;
+        const from = { x: x + width / 2, y: y - snowLift + 3.5 * Clawd.scale }, drift = footing && footing.drift;
+        return Snow.aim(from, { x: here.x, y: here.top, w: here.w, floor: here.floor }, pointer, drift ? { x: drift[0], depth: drift[1] } : null, Math.random);
+    }
+    // What a frame of his strip does to the snow (Snow.HOOKS).
+    function snowFrame() {
+        if (!snowy || mode !== "act" || !act || Snow.NAMES.indexOf(act.name) < 0) return;
+        for (const hook of Snow.hooks(animation, clock.frame)) snowHook(hook);
+    }
+    function snowHook(hook) {
+        const c = contact(), unit = Clawd.scale, dir = mirrored ? -1 : 1, top = c.y - snowDepth - snowLift;
+        if (hook === "scoop") snowAct("scoop", { x: c.x + dir * 3 * unit, y: c.y, force: 90 });
+        else if (hook === "throw" && snowAim) {
+            const from = Snow.paw(x, y - snowLift, unit, mirrored), a = snowAim;
+            if (a.what === "screen") snowAct("screen", { x: from.x, y: from.y, tx: a.tx, ty: a.ty, force: a.flight, size: 11 });
+            else snowAct("throw", { x: from.x, y: from.y, vx: a.vx, vy: a.vy, size: 9 });
+            snowAim = null;
+        }
+        else if (hook === "plunge") snowAct("land", { x: c.x, y: c.y, w: Math.round(9 * unit), force: 0.9 });
+        else if (hook === "flail") snowAct("puff", { x: c.x + (Math.random() - 0.5) * 6 * unit, y: top, w: Math.round(6 * unit), force: 0.35 });
+        else if (hook === "burst") snowAct("land", { x: c.x, y: c.y, w: Math.round(12 * unit), force: 0.7 });
+        else if (hook === "flop") snowAct("press", { x: c.x, y: c.y, w: Math.round(19 * unit), force: 2 * unit });
+        else if (hook === "wings") snowAct("press", { x: c.x, y: c.y, w: Math.round(21 * unit), force: 0.6 * unit });
+        else if (hook === "rise") snowAct("puff", { x: c.x, y: top, w: Math.round(14 * unit), force: 0.4 });
+        else if (hook === "dig") snowAct("kick", { x: c.x + dir * 4 * unit, y: c.y, vx: -dir * (120 + Math.random() * 90), vy: -(240 + Math.random() * 120), force: 14 });
+    }
+    // One of the engine's acts (SnowHush.clawdAct), on his display: what, then x, y (global px), w, vx, vy (down), tx, ty, size, force.
+    function snowAct(what, args) {
+        if (!snowy || !here) return;
+        snowHush.clawdAct(Object.assign({ what, output: Clawd.screenName }, args));
+    }
+    // The snow under him moved (SnowHush.footing): his sprite stands on the trodden snow. In the air, or in the hand, he keeps the
+    // lift he left it with, until he comes down again.
+    function snowFoot() {
+        if (footing && ["fall", "hop", "drag"].indexOf(mode) >= 0) return;
+        snowLift = Snow.lift(footing);
+        snowDepth = Snow.depth(footing);
+    }
+    // Where he stands, for the engine (30 times a second while snowy; it says nothing new when nothing moved).
+    function snowPose() {
+        if (!here || blasting || blastHidden || mode === "ko" || ["recharge", "weekly", "surge", "revive", "explode"].indexOf(mode) >= 0) {
+            snowHush.clawdPose(null);
+            return;
+        }
+        const c = contact(), standing = ["fall", "hop", "drag", "carried", "climb", "hang", "shimmy", "drop", "corpse"].indexOf(mode) < 0 && grounded();
+        if (!standing || mode === "walk" || going || slide !== 0) stillAt = Date.now();
+        snowHush.clawdPose(Snow.pose(Clawd.screenName, c.x, c.y, Clawd.scale, standing, Snow.stanceOf(mode, animation, clock.frame), Date.now() - stillAt));
+    }
+    // The snow on his hat (snowCap), shaken off: a shake, and it flies off him.
+    function shakeOff() {
+        enter("idle", "shake", mirrored);
+        capFall();
+    }
+    function capFall() {
+        if (capLevel > 0) snowAct("shake", { x: x + width / 2, y: y - snowLift, w: Math.round(13 * Clawd.scale), force: 12 * capLevel });
+        snowCap = 0;
+    }
     // The sitting pose of his mood: tired when drowsy or exhausted, under an umbrella in the rain (now and then).
     function moodSit() {
         if ((mood === "drowsy" || mood === "exhausted") && has(mood)) return mood;
@@ -419,7 +517,7 @@ Item {
         last = now;
         if (mode === "walk") {
             const hurry = intent && (intent.kind === "cross" || intent.kind === "leave") ? 3 : 1;
-            const v = ({ calm: 30, normal: 60, active: 100 })[Clawd.speed] * hurry * dt, left = target - x;
+            const v = ({ calm: 30, normal: 60, active: 100 })[Clawd.speed] * hurry * dt * Snow.wade(snowDepth / Clawd.scale), left = target - x;
             if (Math.abs(left) > v) { x += left > 0 ? v : -v; walked(); return; }
             x = target;
             target = null;
@@ -502,6 +600,7 @@ Item {
     // He leaves the hand at (svx, svy) px/s, in a style of his own (a shaken one is too dizzy for that, performance mode has none).
     function launch(svx, svy) {
         const speed = Math.hypot(svx, svy);
+        capFall();
         style = Clawd.lowMotion || dizzy ? "" : Flights.pick(speed, { mood, prev: lastStyle }, Math.random, has);
         if (style) lastStyle = style;
         flewAt = Date.now();
@@ -661,6 +760,7 @@ Item {
         }
         if (i && i.kind === "out") { cover = null; coverId = ""; }
         if (i && i.kind === "leave") return reenter(i.to);
+        if (i && i.kind === "snow" && startAct(i.play)) return;
         enter("turn", "turn", mirrored, true);
     }
     // At the end of a window top: hop down (40 %), (5b: hang from the edge, 30 %), else turn back.
@@ -696,6 +796,7 @@ Item {
     // Touchdown on ledge l, his contact at cx.
     function settle(l, cx) {
         const shaken = dizzy;  // a vanished ledge (falls again) keeps it for the next landing; the bar (hangOn) drops it
+        if (snowy && l.kind !== "bar" && (mode === "fall" || mode === "hop")) snowAct("land", { x: cx, y: l.y, w: Math.round(11 * Clawd.scale), force: Snow.landForce(vy) });
         if (style && l.kind !== "bar" && vy > 600 && bounces < (Flights.STYLES[style].bounces || 0)) {  // a ball: up again, lower each time
             bounces++;
             emit(cx, l.y - 2, 4, 3, 0, -60);
@@ -1335,6 +1436,7 @@ Item {
     function perform(name) {
         if (holding()) { letGo(false); return; }  // let go first; the request is dropped
         if (Dreams.NAMES.indexOf(name) >= 0) return playDream(name);
+        if (Snow.NAMES.indexOf(name) >= 0) { if (!owned() && mode !== "act" && !grab && here && grounded() && !support) startAct(name); return; }  // a game in the snow by name (IPC play)
         if (Acts.NAMES.indexOf(name) >= 0) { if (!owned() && mode !== "act" && !grab && here && grounded() && !support) startAct(name); return; }  // an activity by name (IPC play)
         if (name === "throw" || name === "toss") return toss(name === "toss");
         if (name === "limit") return explode(Math.random() < 0.5 ? "singularity" : "nuke");  // the quota ran out: either end
@@ -1680,6 +1782,7 @@ Item {
     onHeightChanged: if (!switching) placeOnSupport()
     onHereChanged: if (here) placeOnSupport(); else if (displays.length) Qt.callLater(spawn)  // spawn() rewrites screenName, which here depends on
     onSummonChanged: spawn()
+    onAsleepChanged: Clawd.petAsleep = asleep
     onChatOpenChanged: {
         if (chatOpen && (dead || blasting || owned() || ["recharge", "weekly", "surge"].indexOf(mode) >= 0)) { chatOpen = false; return; }
         if (chatOpen) { menuOpen = false; journalOpen = false; target = null; intent = null; resume = null; chain = ""; if (asleep) wake(); enterChat(); }
@@ -1689,9 +1792,11 @@ Item {
     Component.onCompleted: {
         deadAt = Number(Config.getSetting("addonsV2ClawdDead", 0)) || 0;
         dead = deadAt > 0;
+        Clawd.petAsleep = asleep;
         spawn();
         if (dead && Date.now() - deadAt >= reviveAfter) rising.start();  // 3 h later, the shell starting again revives him
     }
+    Component.onDestruction: if (Clawd.petAsleep) Clawd.petAsleep = false
 
     Connections {
         target: Clawd
@@ -1720,6 +1825,21 @@ Item {
         speed: pet.speed
         onFinished: pet.next()
         onLooped: pet.actLooped()
+        onFrameChanged: pet.snowFrame()
+    }
+    onFootingChanged: snowFoot()
+    onModeChanged: if (snowy) snowFoot()
+    onSnowyChanged: if (!snowy) { snowCap = 0; snowAim = null; }
+    Timer {
+        interval: 33; repeat: true
+        running: pet.snowy
+        onTriggered: pet.snowPose()
+        onRunningChanged: if (!running && pet.snowHush) pet.snowHush.clawdPose(null)
+    }
+    Timer {  // snow settles on his hat while it snows, and on the floor and windows he stands under the sky
+        interval: 1000; repeat: true
+        running: pet.snowy && !!pet.footing && pet.footing.snowing > 0.05
+        onTriggered: if (["sleep", "sit", "idle", "perch", "walk", "turn", "work", "act", "dance", "react", "play"].indexOf(pet.mode) >= 0) pet.snowCap += pet.footing.snowing
     }
     Timer {
         id: shuffler

@@ -1034,20 +1034,20 @@ def patch_widget_registry(text):
 
 
 def patch_widget_loader_layering(text):
-    # Serpantinum 2.7.3 moved widgets into a PanelWindow host but left them
-    # in a Repeater, which only accepts Item delegates. Widgets are windows.
+    # Widgets are visual Items inside the shared PanelWindow host.  An
+    # Instantiator creates them with no visual parent, so they exist in the
+    # model and IPC list but never get painted.  Migrate both a pristine
+    # Repeater and an older addon install that incorrectly used Instantiator.
     if 'id: widgetRepeater' not in text:
         return text
     replacements = (
-        ('        Repeater {\n            id: widgetRepeater\n',
-         '        Instantiator {\n            id: widgetRepeater\n'),
-        ('            onItemAdded: hostWindow.queueSync()\n',
-         '            onObjectAdded: hostWindow.queueSync()\n'),
-        ('            onItemRemoved: hostWindow.queueSync()\n',
-         '            onObjectRemoved: hostWindow.queueSync()\n'),
-        ('widgetRepeater.itemAt(i)', 'widgetRepeater.objectAt(i)'),
-        ('            delegate: Widget {\n                z: index\n',
-         '            delegate: Widget {\n'),
+        ('        Instantiator {\n            id: widgetRepeater\n',
+         '        Repeater {\n            id: widgetRepeater\n'),
+        ('            onObjectAdded: hostWindow.queueSync()\n',
+         '            onItemAdded: hostWindow.queueSync()\n'),
+        ('            onObjectRemoved: hostWindow.queueSync()\n',
+         '            onItemRemoved: hostWindow.queueSync()\n'),
+        ('widgetRepeater.objectAt(i)', 'widgetRepeater.itemAt(i)'),
     )
     for old, new in replacements:
         if old in text:
@@ -1056,6 +1056,12 @@ def patch_widget_loader_layering(text):
             text = text.replace(old, new, 1)
         elif new not in text:
             raise InstallError('Widget loader layering anchor changed')
+    delegate = '            delegate: Widget {\n'
+    if text.count(delegate) != 1:
+        raise InstallError('Widget loader layering anchor changed')
+    z_anchor = delegate + '                z: index\n'
+    if z_anchor not in text:
+        text = text.replace(delegate, z_anchor, 1)
     return text
 
 

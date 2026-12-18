@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import "../"
+import "js/snow.mjs" as Snow
 
 // Full-screen transparent surface; input reaches only Clawd and his menu, the rest of the desktop stays clickable.
 PanelWindow {
@@ -51,13 +52,14 @@ PanelWindow {
     }
 
     // frameBox = his whole frame, the anchor of everything around him; viewport = the part of it you see: minus what
-    // pet.cover hides while he peeks from behind a window (a fake z-order: his layer is above every window).
+    // pet.cover hides while he peeks from behind a window (a fake z-order: his layer is above every window), and, in Snow Hush's
+    // snow drawn under his layer, what the snow round his legs would hide. pet.snowLift stands him on the trodden snow.
     Item {
         id: frameBox
         // the press keeps its surface (Wayland implicit grab): stay mapped here while dragged onto another screen
         visible: (overlay.petHere || hit.pressed) && !overlay.pet.blastHidden && overlay.pet.mode !== "ko"
         x: overlay.here ? Math.round(overlay.pet.x - overlay.here.x) : 0
-        y: overlay.here ? Math.round(overlay.pet.y - overlay.here.y) : 0
+        y: overlay.here ? Math.round(overlay.pet.y - overlay.here.y - overlay.pet.snowLift) : 0
         width: body.implicitWidth
         height: body.implicitHeight
     }
@@ -118,6 +120,8 @@ PanelWindow {
         id: viewport
         readonly property int hideL: Math.round(Math.max(0, Math.min(frameBox.width, overlay.pet.cut.l)))
         readonly property int hideR: Math.round(Math.max(0, Math.min(frameBox.width - hideL, overlay.pet.cut.r)))
+        readonly property int hideB: overlay.pet.snowy && overlay.pet.footing && ["fall", "hop", "drag"].indexOf(overlay.pet.mode) < 0
+            ? Math.round(Math.min(frameBox.height * 0.8, Snow.hidden(overlay.pet.footing))) : 0
         visible: frameBox.visible && width > 0
         x: frameBox.x + hideL
         y: frameBox.y
@@ -193,47 +197,68 @@ PanelWindow {
             }
         }
 
-        ClawdSprite {
-            id: body
-            x: -viewport.hideL
-            width: implicitWidth
-            height: implicitHeight
-            visible: !overlay.reviving && !overlay.recharging && !overlay.symphonic && !overlay.surging   // the scenes draw him meanwhile
-            animation: overlay.pet.animation
-            mirrored: overlay.pet.mirrored
-            reverse: overlay.pet.reverse
-            running: false
-            frame: overlay.pet.frame
-            // the effort colour: only his body pixels are recoloured (shaders/tint.frag), so every animation carries it
-            readonly property var tint: Clawd.displayedEffortStyle
-            layer.enabled: !!tint
-            layer.smooth: false
-            layer.effect: ShaderEffect {
-                property color uColor: body.tint ? body.tint.color : "#D97757"
-                property real uMode: body.tint && !Clawd.lowMotion ? body.tint.mode : 0
-                property real uTime: overlay.tintTime
-                property size uGrid: body.size ? Qt.size(body.size.w, body.size.h) : Qt.size(1, 1)
-                property color uFrom: overlay.shiftFrom
-                property real uShift: overlay.shiftWash
-                property real uPower: overlay.shift ? (overlay.shift.bang > 0 ? 2 : overlay.shift.power) : 0
-                fragmentShader: "shaders/tint.frag.qsb"
+        Item {  // his legs in the snow, when the snow is drawn under his layer: cut off (the hat above stays whole)
+            width: viewport.width
+            height: viewport.height - viewport.hideB
+            clip: viewport.hideB > 0
+            ClawdSprite {
+                id: body
+                x: -viewport.hideL
+                width: implicitWidth
+                height: implicitHeight
+                visible: !overlay.reviving && !overlay.recharging && !overlay.symphonic && !overlay.surging   // the scenes draw him meanwhile
+                animation: overlay.pet.animation
+                mirrored: overlay.pet.mirrored
+                reverse: overlay.pet.reverse
+                running: false
+                frame: overlay.pet.frame
+                // the effort colour: only his body pixels are recoloured (shaders/tint.frag), so every animation carries it
+                readonly property var tint: Clawd.displayedEffortStyle
+                layer.enabled: !!tint
+                layer.smooth: false
+                layer.effect: ShaderEffect {
+                    property color uColor: body.tint ? body.tint.color : "#D97757"
+                    property real uMode: body.tint && !Clawd.lowMotion ? body.tint.mode : 0
+                    property real uTime: overlay.tintTime
+                    property size uGrid: body.size ? Qt.size(body.size.w, body.size.h) : Qt.size(1, 1)
+                    property color uFrom: overlay.shiftFrom
+                    property real uShift: overlay.shiftWash
+                    property real uPower: overlay.shift ? (overlay.shift.bang > 0 ? 2 : overlay.shift.power) : 0
+                    fragmentShader: "shaders/tint.frag.qsb"
+                }
             }
         }
 
+        // On his head: the catboy's ears, the Santa hat at Christmas, or both (the ears poke out under the hat), each placed on the
+        // frame's hat anchor (clawd.json); snow settles on the hat while it snows (pet.capLevel: snowcap.png's three looks).
         Loader {
             id: accessory
-            active: Clawd.catboy || (Config.getSetting("addonsV2Christmas", false) && Config.getSetting("addonsV2ChristmasClawdHat", false))
+            active: (Clawd.catboy || Clawd.christmas) && viewport.visible && body.visible
             sourceComponent: Image {
                 readonly property var head: body.clip?.hat?.[body.displayFrame]
+                readonly property bool hat: Clawd.christmas
                 visible: body.visible && head != null
                 x: head ? body.x + Math.round((body.mirrored ? body.size.w - head[0] : head[0]) * body.pixelScale - width / 2) : 0
-                y: head ? Math.round((head[1] - (Clawd.catboy ? 4 : 7)) * body.pixelScale) : 0
+                y: head ? Math.round((head[1] - (hat ? 7 : 4)) * body.pixelScale) : 0
                 width: Math.round(sourceSize.width * body.pixelScale)
                 height: Math.round(sourceSize.height * body.pixelScale)
-                source: Clawd.catboy ? "sprites/catboy.png" : "sprites/christmas-hat.png"
+                source: !hat ? "sprites/catboy.png" : Clawd.catboy ? "sprites/christmas-catboy.png" : "sprites/christmas-hat.png"
                 smooth: false
                 mirror: body.mirrored
                 Accessible.ignored: true
+                Image {
+                    readonly property int level: overlay.pet.capLevel
+                    visible: parent.hat && level > 0
+                    x: Math.round((parent.width - width) / 2)
+                    y: -Math.round(2 * body.pixelScale)
+                    width: Math.round(13 * body.pixelScale)
+                    height: Math.round(10 * body.pixelScale)
+                    source: "sprites/snowcap.png"
+                    sourceClipRect: Qt.rect(13 * Math.max(0, level - 1), 0, 13, 10)
+                    smooth: false
+                    mirror: body.mirrored
+                    Accessible.ignored: true
+                }
             }
         }
     }
@@ -368,57 +393,83 @@ PanelWindow {
         }
     }
 
-    // His revival over the live desktop: click-through (not in the mask); its end brings him back.
-    ClawdRevive {
+    // His revival over the live desktop: click-through (not in the mask); its end brings him back. Only built while it plays.
+    Loader {
         id: revival
         anchors.fill: parent
-        visible: overlay.reviving && !!overlay.here
-        manifest: Clawd.manifest
-        pixel: Clawd.scale
-        ox: frameBox.x
-        oy: frameBox.y
-        FrameAnimation {
-            running: revival.visible
-            onTriggered: {
-                revival.t = (Date.now() - overlay.pet.reviveAt) / 1000;
-                if (revival.t >= revival.at.end) overlay.pet.revived();
+        visible: active
+        active: overlay.reviving && !!overlay.here
+        readonly property real t: item ? item.t : 0
+        sourceComponent: ClawdRevive {
+            id: revivalScene
+            anchors.fill: parent
+            manifest: Clawd.manifest
+            pixel: Clawd.scale
+            ox: frameBox.x
+            oy: frameBox.y
+            FrameAnimation {
+                running: revivalScene.visible
+                onTriggered: {
+                    revivalScene.t = (Date.now() - overlay.pet.reviveAt) / 1000;
+                    if (revivalScene.t >= revivalScene.at.end) overlay.pet.revived();
+                }
             }
         }
     }
 
-    // The 5 h limit coming back: same idea, he stands where he is; its end gives him back to his life.
-    ClawdRecharge {
+    // The 5 h limit coming back: same idea, he stands where he is; its end gives him back to his life. Only built while it plays.
+    Loader {
         id: recharge
         anchors.fill: parent
-        visible: overlay.recharging && !!overlay.here
-        manifest: Clawd.manifest
-        pixel: Clawd.scale
-        ox: frameBox.x
-        oy: frameBox.y
-        FrameAnimation {
-            running: recharge.visible
-            onTriggered: {
-                recharge.t = (Date.now() - overlay.pet.rechargeAt) / 1000;
-                if (recharge.t >= recharge.at.end) overlay.pet.recharged();
+        visible: active
+        active: overlay.recharging && !!overlay.here
+        readonly property real t: item ? item.t : 0
+        readonly property int level: item ? item.level : 0
+        readonly property var pose: item ? item.pose : null
+        readonly property var manifest: item ? item.manifest : null
+        sourceComponent: ClawdRecharge {
+            id: rechargeScene
+            anchors.fill: parent
+            manifest: Clawd.manifest
+            pixel: Clawd.scale
+            ox: frameBox.x
+            oy: frameBox.y
+            FrameAnimation {
+                running: rechargeScene.visible
+                onTriggered: {
+                    rechargeScene.t = (Date.now() - overlay.pet.rechargeAt) / 1000;
+                    if (rechargeScene.t >= rechargeScene.at.end) overlay.pet.recharged();
+                }
             }
         }
     }
 
     // The weekly reset: a whole concert over the desktop, the curtains first; its end gives him back to his life.
-    ClawdSymphony {
+    // Only built while it plays.
+    Loader {
         id: symphony
         anchors.fill: parent
-        visible: overlay.symphonic && !!overlay.here
-        manifest: Clawd.manifest
-        pixel: Clawd.scale
-        ox: frameBox.x
-        oy: frameBox.y
-        floorY: overlay.here ? overlay.here.floor - overlay.here.y : height
-        FrameAnimation {
-            running: symphony.visible
-            onTriggered: {
-                symphony.t = (Date.now() - overlay.pet.weeklyAt) / 1000;
-                if (symphony.t >= symphony.at.end) overlay.pet.weeklied();
+        visible: active
+        active: overlay.symphonic && !!overlay.here
+        readonly property real t: item ? item.t : 0
+        readonly property int pose: item ? item.pose : 0
+        readonly property bool homeVisible: item ? item.homeVisible : false
+        readonly property var manifest: item ? item.manifest : null
+        function level(i) { return item ? item.level(i) : 0; }
+        sourceComponent: ClawdSymphony {
+            id: symphonyScene
+            anchors.fill: parent
+            manifest: Clawd.manifest
+            pixel: Clawd.scale
+            ox: frameBox.x
+            oy: frameBox.y
+            floorY: overlay.here ? overlay.here.floor - overlay.here.y : height
+            FrameAnimation {
+                running: symphonyScene.visible
+                onTriggered: {
+                    symphonyScene.t = (Date.now() - overlay.pet.weeklyAt) / 1000;
+                    if (symphonyScene.t >= symphonyScene.at.end) overlay.pet.weeklied();
+                }
             }
         }
     }
@@ -427,66 +478,85 @@ PanelWindow {
     // its end leaves him in the middle of his screen, back on the workspace he left.
     Loader {
         id: surgeShot
-        active: overlay.surging && surge.t < surge.at.burst + 1.5
+        active: overlay.surging && !!overlay.here && (!surge.item || surge.t < surge.at.burst + 1.5)
         sourceComponent: ScreencopyView { x: -overlay.width * 2; width: overlay.width; height: overlay.height; captureSource: overlay.screen; live: false; paintCursor: false }
     }
     // The dash zoom: the compositor's own live zoom, parked on him (scripts/clawd/surge_zoom.py restores everything).
     Process {
         id: surgeZoom
         command: ["python3", "-u", Quickshell.env("HOME") + "/.local/share/serpantinum-addons-v2/scripts/clawd/surge_zoom.py"]
-        running: overlay.surging && surge.t >= surge.at.dash - 0.5 && surge.t < surge.at.fast + 0.3
+        running: overlay.surging && !!overlay.here && !!surge.item && surge.t >= surge.at.dash - 0.5 && surge.t < surge.at.fast + 0.3
         stdinEnabled: true
         property bool ready: false
-        stdout: SplitParser { onRead: data => { if (data.indexOf("ready") >= 0) { surgeZoom.ready = true; surge.nativeZoom = true; } } }
-        onRunningChanged: if (!running) { ready = false; surge.nativeZoom = false; }
+        stdout: SplitParser { onRead: data => { if (data.indexOf("ready") >= 0) { surgeZoom.ready = true; if (surge.item) surge.item.nativeZoom = true; } } }
+        onRunningChanged: if (!running) { ready = false; if (surge.item) surge.item.nativeZoom = false; }
     }
-    ClawdSurge {
+    // Only built while the scene plays.
+    Loader {
         id: surge
-        property bool away: false
         anchors.fill: parent
-        visible: overlay.surging && !!overlay.here
-        manifest: Clawd.manifest
-        desk: surgeShot.item
-        verbs: Clawd.verbs
-        pixel: Clawd.scale
-        ox: frameBox.x
-        oy: frameBox.y
-        floorY: overlay.here ? overlay.here.floor - overlay.here.y : height
-        onVisibleChanged: { away = false; if (visible) seed = Math.random(); }
-        FrameAnimation {
-            running: surge.visible
-            onTriggered: {
-                surge.t = (Date.now() - overlay.pet.surgeAt) / 1000;
-                if (surgeZoom.ready && overlay.here)
-                    surgeZoom.write(JSON.stringify({ f: surge.zoomFactor, x: overlay.here.x + surge.me.x, y: overlay.here.y + surge.me.y }) + "\n");
-                if (!surge.away && surge.t >= surge.at.swap && surge.t < surge.at.back) { surge.away = true; overlay.pet.surgeWorkspace(true); }
-                if (surge.away && surge.t >= surge.at.back) { surge.away = false; overlay.pet.surgeWorkspace(false); }
-                if (surge.t >= surge.at.end) overlay.pet.surged(overlay.here.x + overlay.width / 2);
+        visible: active
+        active: overlay.surging && !!overlay.here
+        readonly property real t: item ? item.t : 0
+        readonly property var at: item ? item.at : null
+        readonly property var manifest: item ? item.manifest : null
+        sourceComponent: ClawdSurge {
+            id: surgeScene
+            property bool away: false
+            anchors.fill: parent
+            manifest: Clawd.manifest
+            desk: surgeShot.item
+            verbs: Clawd.verbs
+            pixel: Clawd.scale
+            ox: frameBox.x
+            oy: frameBox.y
+            floorY: overlay.here ? overlay.here.floor - overlay.here.y : height
+            onVisibleChanged: { away = false; if (visible) seed = Math.random(); }
+            FrameAnimation {
+                running: surgeScene.visible
+                onTriggered: {
+                    surgeScene.t = (Date.now() - overlay.pet.surgeAt) / 1000;
+                    if (surgeZoom.ready && overlay.here)
+                        surgeZoom.write(JSON.stringify({ f: surgeScene.zoomFactor, x: overlay.here.x + surgeScene.me.x, y: overlay.here.y + surgeScene.me.y }) + "\n");
+                    if (!surgeScene.away && surgeScene.t >= surgeScene.at.swap && surgeScene.t < surgeScene.at.back) { surgeScene.away = true; overlay.pet.surgeWorkspace(true); }
+                    if (surgeScene.away && surgeScene.t >= surgeScene.at.back) { surgeScene.away = false; overlay.pet.surgeWorkspace(false); }
+                    if (surgeScene.t >= surgeScene.at.end) overlay.pet.surged(overlay.here.x + overlay.width / 2);
+                }
             }
         }
     }
 
     // A throw's smoke and dust (pet.puffs, global px) and the blast KO off a screen edge (pet.smash): click-through, both
-    // timed by fxNow, which only runs while something is still fading.
+    // timed by fxNow, which only runs while something is still fading. Only the screen under the effects drives it.
     property real fxNow: Date.now()
+    function puffsHere() {
+        const h = overlay.here, ps = overlay.pet ? overlay.pet.puffs : null;
+        if (!h || !ps || !ps.length) return [];
+        return ps.filter(p => p.x >= h.x - 256 && p.x <= h.x + h.w + 256 && p.y >= h.y - 256 && p.y <= h.y + h.h + 256);
+    }
+    readonly property var puffList: puffsHere()
     FrameAnimation {
         id: fx
         onTriggered: {
             overlay.fxNow = Date.now();
-            const p = overlay.pet.puffs, last = p.length ? p[p.length - 1].t : 0;
+            const p = overlay.puffList, last = p.length ? p[p.length - 1].t : 0;
             if (overlay.fxNow - last > overlay.pet.puffLife && (!overlay.smashHere || overlay.smashStart && overlay.fxNow - overlay.smashStart > smashFx.life)) stop();
         }
     }
     Connections {
         target: overlay.pet
-        function onPuffsChanged() { overlay.fxNow = Date.now(); fx.start(); }
+        function onPuffsChanged() {
+            if (!overlay.puffsHere().length) return;
+            overlay.fxNow = Date.now();
+            fx.start();
+        }
         function onSmashChanged() {
             const s = overlay.pet.smash;
-            overlay.fxNow = Date.now();
             overlay.smashStart = 0;
             smashShot.armed = false;
             smashShot.caught = false;
-            if (!s || !overlay.here || s.display !== overlay.screen.name) return;
+            if (!s || !overlay.here || s.display !== overlay.screen.name) { smashArm.stop(); smashGo.stop(); return; }
+            overlay.fxNow = Date.now();
             fx.start();
             if (Clawd.lowMotion) overlay.smashStart = Date.now();
             else { smashArm.restart(); smashGo.restart(); }
@@ -523,14 +593,14 @@ PanelWindow {
     }
 
     Repeater {
-        model: overlay.here ? overlay.pet.puffs : []
+        model: overlay.puffList
         Rectangle {
             required property var modelData
             readonly property real age: Math.max(0, (overlay.fxNow - modelData.t) / overlay.pet.puffLife)
             readonly property real px: Math.max(1, Math.round(modelData.s * Clawd.scale * (1 + age * 1.2)))
             visible: age < 1 && !smashShot.shown   // the capture holds them meanwhile
             x: Math.round(modelData.x - overlay.here.x + modelData.dx * age * 0.65 - px / 2)
-            y: Math.round(modelData.y - overlay.here.y + modelData.dy * age * 0.65 - px / 2)
+            y: Math.round(modelData.y - overlay.here.y - overlay.pet.snowLift + modelData.dy * age * 0.65 - px / 2)
             width: px; height: px
             color: age < 0.25 ? "#f4f1ec" : age < 0.6 ? "#d9d4cc" : "#b9b2a8"
             opacity: 0.75 * (1 - age)
@@ -559,7 +629,7 @@ PanelWindow {
         id: smashTex
         sourceItem: smashFx
         hideSource: true
-        live: true
+        live: smashFx.visible
         smooth: false
         textureSize: Qt.size(overlay.smashCols, overlay.smashRows)
         visible: smashFx.visible

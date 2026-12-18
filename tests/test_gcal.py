@@ -226,6 +226,18 @@ class GcalTest(unittest.TestCase):
         self.assertEqual(self.gcal.due_reminders(store, now), [])
 
 
+class CalendarPreviewMotionTest(unittest.TestCase):
+    def test_draw_preview_animates_one_edge(self):
+        source = (ROOT / 'payload/gcal/GCalTimeGrid.qml').read_text()
+        draw_preview = source[source.index('// Draw-to-create.'):source.index('Repeater {', source.index('// Draw-to-create.'))]
+        self.assertIn('property real previewEdge: 0', draw_preview)
+        self.assertIn('Behavior on previewEdge', draw_preview)
+        self.assertIn('previewEdge = snapMin(y1, root.snap)', draw_preview)
+        self.assertIn('readonly property real topMin: Math.min(anchorMin, drawMa.previewEdge)', source)
+        self.assertNotIn('Behavior on y { NumberAnimation { duration: 90 } }', draw_preview)
+        self.assertNotIn('Behavior on height { NumberAnimation { duration: 90 } }', draw_preview)
+
+
 @unittest.skipUnless(shutil.which('node'), 'node is needed to run the QML rule model')
 class RuleModelTest(unittest.TestCase):
     """The recurrence model in GCal.qml (between its BEGIN/END markers) is plain JavaScript: run it under node."""

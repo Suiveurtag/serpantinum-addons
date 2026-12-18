@@ -1,4 +1,4 @@
-// Clawd's idle fidgets (lot 9), pure: pick() chooses the next one for his pose and state.
+// Clawd's idle fidgets (lot 9, and lot 14's Christmas ones), pure: pick() chooses the next one for his pose and state.
 // stand: one-shots on the floor, each starts and ends on idle's first frame; sit: seated loops, held like `sit`;
 // perch: one-shots on a window top, each starts and ends on perch's first frame.
 export const STAND = ['yawn', 'stretch', 'scratch', 'sneeze', 'look_around', 'tap', 'shake', 'doze', 'bubble', 'butterfly', 'yoyo', 'whistle', 'skip'];
@@ -17,14 +17,26 @@ const MOODS = {
 };
 // His nap is near (most of the idle delay has passed): he yawns and nods off, and no longer plays.
 const SLEEPY = { yawn: 6, doze: 3, stretch: 2, scratch: 1, look_around: 1, perch_yawn: 3, sit_gaze: 1 };
+// Christmas (state.christmas): festive one-shots join his standing ones, a mug of cocoa his seated ones; the snowflake he catches on his
+// tongue only while it snows (state.snowing). A mood or his coming nap keeps the quiet ones.
+export const CHRISTMAS = { stand: ['xmas_bell', 'xmas_cocoa', 'xmas_candy', 'xmas_carol', 'xmas_gift', 'xmas_cookie', 'xmas_snowflake'], sit: ['xmas_sit_cocoa'], perch: [] };
+const FESTIVE = { xmas_bell: 2, xmas_cocoa: 2.5, xmas_candy: 2, xmas_carol: 2, xmas_gift: 2, xmas_cookie: 2, xmas_snowflake: 3, xmas_sit_cocoa: 1.5 };
+const FESTIVE_MOODS = { drowsy: { xmas_cocoa: 3 }, exhausted: { xmas_cocoa: 2 }, rain: {}, snow: { xmas_snowflake: 4, xmas_cocoa: 2 } };
 
-// {name: weight} for a pose ('stand' | 'sit' | 'perch') and a state {mood, sleepy}.
+// {name: weight} for a pose ('stand' | 'sit' | 'perch') and a state {mood, sleepy, christmas, snowing}.
 export function pool(pose, state) {
   const list = pose === 'stand' ? STAND : pose === 'sit' ? SIT : pose === 'perch' ? PERCH : [];
   const mood = state && state.mood || '';
-  const table = mood ? (Object.prototype.hasOwnProperty.call(MOODS, mood) ? MOODS[mood] : {}) : state && state.sleepy ? SLEEPY : WEIGHT;
+  const own = name => Object.prototype.hasOwnProperty.call(MOODS, name);
+  const table = mood ? (own(mood) ? MOODS[mood] : {}) : state && state.sleepy ? SLEEPY : WEIGHT;
   const out = {};
   for (const name of list) if (table[name] > 0) out[name] = table[name];
+  if (state && state.christmas && Object.prototype.hasOwnProperty.call(CHRISTMAS, pose)) {
+    const festive = mood ? (own(mood) ? FESTIVE_MOODS[mood] : {}) : state.sleepy ? { xmas_cocoa: 3, xmas_sit_cocoa: 1 } : FESTIVE;
+    for (const name of CHRISTMAS[pose]) {
+      if (festive[name] > 0 && (name !== 'xmas_snowflake' || state.snowing || mood === 'snow')) out[name] = festive[name];
+    }
+  }
   return out;
 }
 

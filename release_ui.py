@@ -66,17 +66,31 @@ def patch_sidebar(text):
 
 
 def patch_about(text):
-    # Serpantinum 2.7.3 nests the update column one level higher than the
-    # older AboutTab revision.  Keep the shell's available-state description
-    # hidden because the addons terminal button owns that state.
-    description = '                            visible: Updater.state === "available"\n                                || Updater.state === "needs_system"\n                                || Updater.state === "error"\n                                || Updater.state === "external"'
-    replacement = '                            visible: Updater.state === "needs_system" || Updater.state === "error" || Updater.state === "external" // ' + MARK + ' shell update description'
+    # Keep the shell's available-state description hidden because the addons
+    # terminal button owns that state.  The upstream About tab has changed
+    # indentation and moved this column into a Loader more than once, so
+    # match the property shape rather than the old layout depth.
+    description_pattern = re.compile(
+        r'(?m)^(?P<indent>[ \t]*)visible: Updater\.state === "available"'
+        r'(?:\n(?P=indent)[ \t]*\|\| Updater\.state === "[^"]+")*'
+    )
+    description = description_pattern.search(text)
+    replacement = 'visible: Updater.state === "needs_system" || Updater.state === "error" || Updater.state === "external" // ' + MARK + ' shell update description'
     if replacement not in text:
-        if text.count(description) != 1:
+        if not description:
             raise ValueError('About update description anchor changed')
-        text = text.replace(description, replacement, 1)
-    update_anchor = '                        FillButton {\n                            visible: Updater.state === "ready"\n'
-    update_button = _block('                        ', 'shell update button', [
+        text = text[:description.start()] + description.group('indent') + replacement + text[description.end():]
+
+    update_pattern = re.compile(
+        r'(?m)^(?P<indent>[ \t]*)FillButton \{\n'
+        r'(?P=indent)[ \t]+visible: Updater\.state === "ready"\n'
+    )
+    update_match = update_pattern.search(text)
+    if not update_match:
+        raise ValueError('About shell update button anchor changed')
+    update_anchor = update_match.group(0)
+    update_indent = update_match.group('indent')
+    update_button = _block(update_indent, 'shell update button', [
         'FillButton {',
         '    visible: Updater.state === "available"',
         '    Layout.fillWidth: true',

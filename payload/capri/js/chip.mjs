@@ -11,7 +11,7 @@
 // capri-desktop src/renderer/js/chip.js (licence in ../LICENSE), each on a small QML Canvas.
 
 import { COLORS, drawMask } from './fx.mjs';
-import { rand, reducedMotion, performance, requestAnimationFrame } from './util.mjs';
+import { rand, reducedMotion, performance, setTimeout, clearTimeout } from './util.mjs';
 
 const STEP = 1000 / 12;
 
@@ -29,7 +29,16 @@ class Small {
     this.last = 0;
     this.x = 0;
     this.y = 0;
+    this.timer = null;
     this.loop = this.loop.bind(this);
+  }
+
+  schedule(delay) {
+    if (this.timer || !this.visible) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.loop(performance.now());
+    }, Math.max(0, delay));
   }
 
   moveTo(x, y) {
@@ -50,25 +59,30 @@ class Small {
     this.visible = true;
     this.canvas.visible = true;
     this.shownAt = performance.now();
-    requestAnimationFrame(this.loop);
+    this.schedule(0);
   }
 
   hide() {
     this.visible = false;
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     this.canvas.visible = false;
     this.pointer = null;
   }
 
   loop(now) {
     if (!this.visible) return;
-    requestAnimationFrame(this.loop);
-    if (now - this.last < STEP - 1) return;
+    if (now - this.last < STEP - 1) {
+      this.schedule(STEP - 1 - (now - this.last));
+      return;
+    }
     this.last = now;
-    if (!this.canvas.available || !this.ctx) return;
-    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    this.ctx.clearRect(0, 0, this.w, this.h);
-    this.draw(now, Math.floor(now / STEP));
-    this.canvas.requestPaint();
+    if (this.canvas.available && this.ctx) {
+      this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      this.ctx.clearRect(0, 0, this.w, this.h);
+      this.draw(now, Math.floor(now / STEP));
+      this.canvas.requestPaint();
+    }
+    this.schedule(STEP - 1);
   }
 
   // it lands as a white silhouette, one drawing, like her impact frames

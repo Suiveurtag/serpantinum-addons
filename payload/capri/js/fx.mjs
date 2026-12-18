@@ -9,7 +9,7 @@ import { uncovered } from './world.mjs';
 // capri-desktop src/renderer/js/fx.js (licence in ../LICENSE) on a QML Canvas: images are urls the
 // canvas has loaded (CapriEngine.qml), drawing goes straight to its context then requestPaint().
 
-import { rand, pick, clamp, performance, requestAnimationFrame } from './util.mjs';
+import { rand, pick, clamp, performance, setTimeout, clearTimeout } from './util.mjs';
 
 export const COLORS = {
   red: '#ff2152',
@@ -255,6 +255,15 @@ export class FxLayer {
     this.items = [];
     this.running = false;
     this.last = 0;
+    this.timer = null;
+  }
+
+  schedule(delay = 0) {
+    if (this.timer || !this.running) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.frame(performance.now());
+    }, Math.max(0, delay));
   }
 
   resize(width, height) {
@@ -282,7 +291,7 @@ export class FxLayer {
     if (!this.running) {
       this.running = true;
       this.canvas.visible = true; // a full-screen texture: only on screen while something's drawn
-      requestAnimationFrame((t) => this.frame(t));
+      this.schedule(0);
     }
     return item;
   }
@@ -524,6 +533,10 @@ export class FxLayer {
   clear() {
     for (const it of this.items) it.done?.();
     this.items = [];
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    this.running = false;
+    this.last = 0;
+    this.canvas.visible = false;
   }
 
   // ---------- thrown around ----------
@@ -796,12 +809,14 @@ export class FxLayer {
 
   // ---------- loop ----------
 
-  // Whole frames at 24 fps, or every screen refresh while something that moves smoothly is on
+  // Whole frames at 24 fps, or at screen rate while something that moves smoothly is on
   // (her intro: its camera moves follow the clock, its drawings still change on whole frames).
   frame(now) {
-    if (!this.canvas.available || !this.ctx) { requestAnimationFrame(t => this.frame(t)); return; }
-    if (now - this.last < FRAME_MS - 2 && !this.items.some((it) => it.smooth)) {
-      requestAnimationFrame((t) => this.frame(t));
+    if (!this.running) return;
+    if (!this.canvas.available || !this.ctx) { this.schedule(FRAME_MS); return; }
+    const smooth = this.items.some((it) => it.smooth);
+    if (!smooth && now - this.last < FRAME_MS - 2) {
+      this.schedule((FRAME_MS - 2) - (now - this.last));
       return;
     }
     const dt = Math.min(0.08, (now - (this.last || now)) / 1000);
@@ -817,7 +832,7 @@ export class FxLayer {
     for (const it of this.items) this.draw(it, (now - it.born) / it.life, dt, now);
 
     if (this.items.length) {
-      requestAnimationFrame((t) => this.frame(t));
+      this.schedule(this.items.some((it) => it.smooth) ? 1000 / 60 : FRAME_MS);
     } else {
       ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       this.running = false;

@@ -37,6 +37,10 @@ Scope {
     readonly property real brightness: osd ? Number(osd.sysBrightness) || 0 : 0
     readonly property bool charging: !!sys && sys.isCharging === true
     readonly property real battery: sys && sys.hasBattery === true ? Number(sys.batteryPercentage) || 0 : -1
+    function isDim() { return brightness > 0 && brightness <= 15; }
+    function isLow() { return battery > 0 && !charging && battery <= 15; }
+    function isWet() { return sky === "rain" || sky === "storm"; }
+    function isSnowing() { return sky === "snow"; }
     // dancing needs Spotify loud, motion allowed, his full reactions, a living pet that is not at work
     readonly property bool grooving: playing && spotify && loud && !!pet && !pet.dead && !Clawd.lowMotion && Clawd.reactions === "all" && !Clawd.activity
     readonly property bool wantCava: grooving && !!cava
@@ -76,33 +80,56 @@ Scope {
     onLauncherOpenChanged: if (launcherOpen) tell("layer", {}, "")
     onClipboardOpenChanged: if (clipboardOpen) tell("shell_menu", {}, "")
     onMenuOpenChanged: if (menuOpen) tell("shell_menu", {}, "")
-    onChargingChanged: if (pet && charging && battery >= 0) { pet.clearMood("exhausted"); tell("charging", {}, ""); }
+    onChargingChanged: {
+        if (pet && charging && battery >= 0) { pet.clearMood("exhausted"); tell("charging", {}, ""); }
+        events.refresh();
+    }
     onTitleChanged: {
         if (!title || title === lastTitle) return;
         lastTitle = title;
         tell("track", {}, "♪ " + clean(title, 26), "music");
     }
 
-    // Moods follow the state (dim screen, low battery) and clear with it; Mind may refuse one now, so this is retried every 2 s.
+    // Moods follow the state (dim screen, low battery, weather) and clear with it; Mind may refuse one while he is busy,
+    // so a one-shot retry stays armed only while one of those states is still waiting to be applied.
     function refresh() {
-        if (!pet) return;
+        if (!pet) { retry.stop(); return; }
+        const dim = isDim(), low = isLow(), wet = isWet(), snowing = isSnowing();
         if (Clawd.reactions === "off") pet.clearMood(pet.mood);
-        const dim = brightness > 0 && brightness <= 15, low = battery > 0 && !charging && battery <= 15;
         if (!dim) pet.clearMood("drowsy");
         if (!low) pet.clearMood("exhausted");
         if (low && pet.mood !== "exhausted") tell("battery_low", {}, "");
         else if (dim && pet.mood === "") tell("brightness_low", {}, "");
         if (low && battery <= 5 && tell("battery_critical", {}, "") !== "none") pet.setMood("exhausted");
         // the weather: a lasting mood (storms count as rain), cleared when the sky is
-        const wet = sky === "rain" || sky === "storm", snowing = sky === "snow";
         if (!wet) pet.clearMood("rain");
         if (!snowing) pet.clearMood("snow");
         if ((wet || snowing) && pet.mood === "") tell("rain", { mood: snowing ? "snow" : "rain" }, "");
         if (grooving && !pet.dead) pet.groove(bpm);
         else if (!grooving) pet.stopDance();
+        settle();
     }
+    function retryNeeded() {
+        if (!pet) return false;
+        const dim = isDim(), low = isLow(), wet = isWet(), snowing = isSnowing();
+        if (Clawd.reactions === "off") return pet.mood !== "" || (low && battery <= 5 && pet.mood !== "exhausted");
+        if (low && pet.mood !== "exhausted") return true;
+        if (dim && pet.mood === "" && !low) return true;
+        if ((wet || snowing) && pet.mood === "") return true;
+        if (grooving && !pet.dead && pet.mode !== "dance" && !(pet.mode === "hang" && pet.animation === "swing")) return true;
+        return false;
+    }
+    function settle() {
+        if (retryNeeded()) { if (!retry.running) retry.start(); }
+        else retry.stop();
+    }
+    Timer { id: retry; interval: 2000; repeat: false; onTriggered: events.refresh() }
+    onPetChanged: { if (pet) refresh(); syncCava(); }
+    onBrightnessChanged: refresh()
+    onBatteryChanged: refresh()
+    onSkyChanged: refresh()
     onGroovingChanged: refresh()
-    Timer { interval: 2000; repeat: true; running: !!events.pet; triggeredOnStart: true; onTriggered: events.refresh() }
+    Connections { target: Clawd; function onReactionsChanged() { events.refresh(); } }
 
     // The hour: ms until the next :00 (never under 2 s: a timer that fires a hair early waits for the following hour).
     function untilHour(now) {
@@ -140,7 +167,7 @@ Scope {
         }
     }
     onWantCavaChanged: syncCava()
-    Component.onCompleted: { lastTitle = title; syncCava(); }
+    Component.onCompleted: { lastTitle = title; syncCava(); refresh(); }
     Component.onDestruction: if (registered && cavaApi) cava.unregisterConsumer()
     // the low bars carry the kick: their mean every 50 ms
     Timer {

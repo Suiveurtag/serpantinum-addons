@@ -20,6 +20,37 @@ installer = load('installer', ROOT/'install.py')
 
 
 class ChangeTests(unittest.TestCase):
+    def test_widget_loader_keeps_visual_delegates_in_repeater(self):
+        source = '''        PanelWindow {
+        Repeater {
+            id: widgetRepeater
+            model: widgetsModel
+            onItemAdded: hostWindow.queueSync()
+            onItemRemoved: hostWindow.queueSync()
+            function sync(i) { return widgetRepeater.itemAt(i); }
+            delegate: Widget {
+                z: index
+            }
+        }
+'''
+
+        patched = installer.patch_widget_loader_layering(source)
+
+        self.assertIn('        Repeater {\n            id: widgetRepeater\n', patched)
+        self.assertNotIn('Instantiator', patched)
+        self.assertNotIn('onObjectAdded', patched)
+        self.assertNotIn('objectAt(', patched)
+        self.assertIn('delegate: Widget {\n                z: index', patched)
+        self.assertEqual(patched, installer.patch_widget_loader_layering(patched))
+
+        legacy = (source.replace('        Repeater {', '        Instantiator {')
+                        .replace('onItemAdded', 'onObjectAdded')
+                        .replace('onItemRemoved', 'onObjectRemoved')
+                        .replace('itemAt', 'objectAt'))
+        migrated = installer.patch_widget_loader_layering(legacy)
+        self.assertIn('        Repeater {\n            id: widgetRepeater\n', migrated)
+        self.assertIn('widgetRepeater.itemAt(i)', migrated)
+
     def test_settings_drag_patch_migrates_legacy_wrapper_and_permissions(self):
         handler = '''        DragHandler {
             id: windowDragHandler

@@ -15,6 +15,7 @@ import base64
 import calendar as calmod
 import contextlib
 import copy
+import ctypes
 import fcntl
 import hashlib
 import html
@@ -23,6 +24,7 @@ import json
 import os
 import re
 import secrets
+import select
 import shutil
 import signal
 import socket
@@ -1196,16 +1198,76 @@ def check_reminders():
         notify(event, minutes)
 
 
+def next_reminder_wake(store, now):
+    """Earliest ms timestamp a reminder can fire (store['sent'] unchanged), or None."""
+    if not store['prefs'].get('reminders', True):
+        return None
+    hidden = set(store['prefs'].get('hidden') or [])
+    calendars = {c['id']: c for c in store['calendars']}
+    sent = store['sent']
+    earliest = None
+    for event in store['events'].values():
+        if event['calendarId'] in hidden or event.get('rsvp') == 'declined' or event['start'] < now - 600000:
+            continue
+        reminders = event.get('reminders') or {}
+        minutes = (calendars.get(event['calendarId'], {}).get('defaultReminders') or []) if reminders.get('useDefault', True) else reminders.get('overrides') or []
+        if event.get('source') == 'ics' and not event.get('allDay'):
+            minutes = [10]
+        for m in minutes:
+            key = f"{event['id']}|{event['start']}|{m}"
+            if key in sent:
+                continue
+            fire = event['start'] - m * 60000
+            if fire > now:
+                if earliest is None or fire < earliest:
+                    earliest = fire
+            elif now < fire + 600000 and event['start'] <= now + 2 * 86400000:
+                return now
+    return earliest
+
+
+class StoreWatch:
+    """inotify on the state directory: CLI edits and syncs wake the daemon immediately; timeouts are deadline-driven."""
+    MASK = 0x2 | 0x8 | 0x100 | 0x80 | 0x40 | 0x200   # MODIFY | CLOSE_WRITE | CREATE | MOVED_TO | MOVED_FROM | DELETE
+
+    def __init__(self, path):
+        try:
+            self.fd = ctypes.CDLL(None, use_errno=True).inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+            self.add_watch = ctypes.CDLL(None, use_errno=True).inotify_add_watch
+        except (OSError, AttributeError):
+            self.fd = -1
+        if self.fd is not None and self.fd >= 0:
+            if self.add_watch(self.fd, os.fsencode(path), self.MASK) < 0:
+                os.close(self.fd)
+                self.fd = None
+        else:
+            self.fd = None
+
+    def wait(self, timeout):
+        if self.fd is None:
+            time.sleep(max(0.0, timeout))
+            return
+        if select.select([self.fd], [], [], max(0.0, timeout))[0]:
+            time.sleep(0.05)   # coalesce a write's temp file + rename
+            try:
+                while os.read(self.fd, 65536):
+                    pass
+            except BlockingIOError:
+                pass
+
+
 def daemon():
     STATE.mkdir(parents=True, exist_ok=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     mutate(lambda s: s.update(syncing=False))   # publish state.json even before any account exists
+    watch = StoreWatch(STATE)
     last = 0
     while True:
         store = load_store()
         connected = bool(store['google'] or store['ics'])
-        if connected and (time.time() - max(last, store['lastSync']) >= SYNC_INTERVAL or (store['queue'] and time.time() - last >= 60)):
-            last = time.time()
+        now = time.time()
+        if connected and (now - max(last, store['lastSync']) >= SYNC_INTERVAL or (store['queue'] and now - last >= 60)):
+            last = now
             try:
                 sync()
             except Exception as error:  # never let the service die on one bad sync
@@ -1213,7 +1275,19 @@ def daemon():
         if connected:
             with contextlib.suppress(Exception):
                 check_reminders()
-        time.sleep(20)
+        timeout = 60.0   # fallback re-check (also catches wall-clock changes)
+        if connected:
+            store = load_store()
+            now = time.time()
+            base = max(last, store.get('lastSync') or 0)
+            sync_in = base + SYNC_INTERVAL - now
+            if store['queue']:
+                sync_in = min(sync_in, last + 60 - now)
+            timeout = min(timeout, sync_in)
+            wake = next_reminder_wake(store, now_ms())
+            if wake is not None:
+                timeout = min(timeout, (wake - now_ms()) / 1000)
+        watch.wait(max(1.0, timeout))
 
 
 # --------------------------------------------------------------------------- CLI

@@ -1,18 +1,18 @@
-# Beamer avec Hyprland sur un deuxième ordinateur
+# Beamer with Hyprland on a second computer
 
-Cette adaptation est expérimentale ; elle est prévue pour le Flatpak utilisateur Beamer **1.5.18 ou 1.5.19** et ne modifie pas ses réglages ni son appairage. Installe aussi l'adaptation sur l'autre machine avant d'essayer le passage. Les deux postes doivent utiliser le lanceur **Beamer (Serpantinum)**.
+This integration is experimental; it targets the Beamer **1.5.18 or 1.5.19** user Flatpak and does not modify its settings or pairing. Install the integration on the other machine before testing the transfer. Both computers must use the **Beamer (Serpantinum)** launcher.
 
-Dans un terminal de la session graphique Hyprland, depuis ce dossier :
+From a terminal in the graphical Hyprland session, run from this directory:
 
 ```sh
 python3 remote_install.py --check
 python3 remote_install.py
 ```
 
-Le premier contrôle indique les prérequis manquants et n'écrit rien ; le second crée le lanceur mais ne démarre pas Beamer. Il faut un Flatpak utilisateur Beamer 1.5.18, `python-evdev`, un accès lecture/écriture à `/dev/uinput`, `hyprctl`, `wl-paste`, `cc`, `pkg-config`, les outils et fichiers de développement Wayland ainsi que le protocole ext-data-control. Aucune permission système n'est modifiée par l'installateur. La configuration automatique exige Hyprland 0.57 ou plus récent avec sa configuration Lua standard ; si ce n'est pas le cas elle s'arrête sans l'écraser.
+The first check reports missing prerequisites and writes nothing; the second creates the launcher but does not start Beamer. You need the Beamer 1.5.18 user Flatpak, `python-evdev`, read/write access to `/dev/uinput`, `hyprctl`, `wl-paste`, `cc`, `pkg-config`, the Wayland development tools and files, and the ext-data-control protocol. The installer changes no system permissions. Automatic setup requires Hyprland 0.57 or newer with its standard Lua configuration; otherwise it stops without overwriting it.
 
-L'installateur ajoute à `~/.config/hypr/hyprland.lua` l'inclusion d'un fichier séparé et sauvegarde le fichier d'origine. Ce fichier désactive le flou du compositeur uniquement sur la fenêtre d'animation Beamer. L'installateur recharge la configuration et, si elle signale une erreur, restaure immédiatement l'original et ne garde rien.
+The installer adds an include for a separate file to `~/.config/hypr/hyprland.lua` and backs up the original. This file disables compositor blur only for the Beamer animation window. The installer reloads the configuration and, if it reports an error, immediately restores the original and keeps nothing.
 
-Si une copie ou la création du lanceur échoue après la modification Hyprland, l'installateur annule les fichiers qu'il a créés s'ils n'ont pas changé depuis. Les fichiers modifiés entre-temps sont conservés et explicitement listés, ainsi que le chemin de la sauvegarde Hyprland ; ne les remplace pas automatiquement.
+If copying or creating the launcher fails after the Hyprland change, the installer removes files it created if they have not changed since. Files modified in the meantime are kept and listed explicitly, along with the Hyprland backup path; do not replace them automatically.
 
-Pour les premiers essais, lance manuellement les deux instances avec `BEAMER_CAPTURE_TIMEOUT=30 python3 ~/.local/share/beamer-hyprland-compat/launcher.py` : cela libère automatiquement la capture après 30 secondes. Un test réel des deux sens et du presse-papiers reste nécessaire. Pour supprimer le lanceur et les auxiliaires sans toucher à Beamer ni aux fichiers modifiés : `python3 ~/.local/share/beamer-hyprland-compat/setup.py uninstall`. Le dossier contenant le code reste à supprimer manuellement après vérification.
+For initial tests, launch both instances manually with `BEAMER_CAPTURE_TIMEOUT=30 python3 ~/.local/share/beamer-hyprland-compat/launcher.py`: this releases capture automatically after 30 seconds. A real bidirectional and clipboard test is still required. To remove the launcher and helpers without touching Beamer or modified files: `python3 ~/.local/share/beamer-hyprland-compat/setup.py uninstall`. Remove the directory containing the code manually after checking it.

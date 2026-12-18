@@ -8,6 +8,7 @@ import "js/mind.mjs" as Mind
 import "js/acts.mjs" as Acts
 import "js/dreams.mjs" as Dreams
 import "js/effort.mjs" as Effort
+import "js/snow.mjs" as Snow
 
 // Exists separately in the shell and the Settings process; share state only through Config.
 QtObject {
@@ -31,6 +32,11 @@ QtObject {
     readonly property string chatModel: String(Config.getSetting("addonsV2ClawdChatModel", "") || "")
     readonly property string chatUrl: String(Config.getSetting("addonsV2ClawdChatUrl", "") || "")
     readonly property bool catboy: Config.getSetting("addonsV2ClawdCatboy", false) === true
+    // Christmas: his Santa hat (over the catboy's ears too), festive working loops, fidgets and activities; snowPlay: with it, he plays in
+    // Snow Hush's snow (walks on it, sinks in, throws snowballs...). Unset, it follows the Christmas banner's old hat switch.
+    readonly property bool christmas: Config.getSetting("addonsV2ClawdChristmas", Config.getSetting("addonsV2Christmas", false) === true
+        && Config.getSetting("addonsV2ChristmasClawdHat", false) === true) === true
+    readonly property bool snowPlay: christmas && Config.getSetting("addonsV2ClawdSnow", true) !== false
     readonly property bool follow: Config.getSetting("addonsV2ClawdFollow", true) !== false
     // His body and the spinner line take the lead session's effort colour while it works (js/effort.mjs, shaders/tint.frag).
     readonly property bool effortColors: Config.getSetting("addonsV2ClawdEffort", true) !== false
@@ -54,10 +60,12 @@ QtObject {
     property var sessions: ({})
     property string followedSessionKey: ""
     readonly property string simulationKey: "clawd-simulation"
-    readonly property var sessionChoices: {
-        const choices = [];
+    // Everything derived from sessions is rebuilt in one pass, and only when sessions or verbs change.
+    readonly property var sessionSnapshot: {
+        const choices = [], byKey = {};
         for (const [key, s] of Object.entries(sessions)) {
-            choices.push(Object.assign({ key, parentKey: key, isSubagent: false }, s));
+            const own = Object.assign({ key, parentKey: key, isSubagent: false }, s);
+            choices.push(own);
             for (const [id, sub] of Object.entries(s.subs || {})) if (!sub.ended) choices.push(Object.assign({}, s, sub, {
                 key: "sub:" + key + ":" + id, parentKey: key, isSubagent: true, subId: id, subType: sub.type || "subagent",
                 agent: s.agent, dir: s.dir, phase: sub.phase || (sub.ended ? "idle" : "work"),
@@ -69,10 +77,20 @@ QtObject {
                 cost: undefined, five_hour: undefined, seven_day: undefined, subs: {}
             }));
         }
-        return choices.sort((a, b) => b.last - a.last);
+        choices.sort((a, b) => b.last - a.last);
+        let alert = false, work = false, busy = 0, best = null;
+        for (const s of choices) {
+            byKey[s.key] = s;
+            if (s.phase === "alert") alert = true;
+            if (s.phase === "work") work = true;
+            if (s.phase !== "idle") busy++;
+            if (s.phase === "work" && !(s.isSubagent && !s.leadEligible) && (!best || s.last >= best.last)) best = s;
+        }
+        return { choices, byKey, alert, work, busy, best };
     }
-    function selectSession(key) { followedSessionKey = key && sessionChoices.some(s => s.key === key) ? key : ""; }
-    function normalizeFollow() { if (followedSessionKey && !sessionChoices.some(s => s.key === followedSessionKey)) followedSessionKey = ""; }
+    readonly property var sessionChoices: sessionSnapshot.choices
+    function selectSession(key) { followedSessionKey = key && sessionSnapshot.byKey[key] ? key : ""; }
+    function normalizeFollow() { if (followedSessionKey && !sessionSnapshot.byKey[followedSessionKey]) followedSessionKey = ""; }
     onSessionChoicesChanged: normalizeFollow()
     function simulateEffort(agent, level) {
         const aliases = { claude: "claude", "claude-code": "claude", codex: "codex", chatgpt: "codex", "chat-gpt": "codex", openai: "codex" };
@@ -109,27 +127,21 @@ QtObject {
     property var codexResets: Config.getSetting("addonsV2ClawdCodexResets", {})  // {seen: id of the last announcement handled, done: [scheduled ids played]}
     property var codexSchedule: null  // {id, at}: a reset announced for a later time (codex-resets.com)
     property real lastResetAt: 0      // seconds of the last reset scene queued, whatever its source
+    property bool petAsleep: false    // set by the mounted ClawdPet: slow network polling while he sleeps
     property var bubble: null      // {key, kind: permission | done | waiting | error, text}
     property int staleMs: 120000
     property var verbs: ["Thinking"]   // Claude Code's spinner verbs (verbs.py), until loaded
     property real verbsAt: 0
     property var dice: null        // test hook: a fixed roll in [0, 1) instead of Math.random()
     readonly property string activity: {
-        const selected = followedSessionKey ? sessionChoice(followedSessionKey) : null;
-        const phases = (followedSessionKey ? selected ? [selected] : [] : sessionChoices).map(s => s.phase);
-        return phases.indexOf("alert") >= 0 ? "alert" : phases.indexOf("work") >= 0 ? "work" : "";
+        if (followedSessionKey) {
+            const selected = sessionChoice(followedSessionKey);
+            return selected && selected.phase === "alert" ? "alert" : selected && selected.phase === "work" ? "work" : "";
+        }
+        return sessionSnapshot.alert ? "alert" : sessionSnapshot.work ? "work" : "";
     }
     // The selected session, or the most recently active Claude-first session; it supplies his colour, loop and thought line.
-    readonly property var lead: {
-        if (followedSessionKey) return sessionChoice(followedSessionKey);
-        let best = null;
-        for (const s of sessionChoices) {
-            if (s.phase !== "work" || s.isSubagent && !s.leadEligible) continue;
-            if (!best || s.last >= best.last)
-                best = s;
-        }
-        return best;
-    }
+    readonly property var lead: followedSessionKey ? sessionChoice(followedSessionKey) : sessionSnapshot.best
     readonly property string workAnim: toolAnim(lead ? lead.tool : "")
     readonly property bool strained: !!lead && (lead.ctx >= 80 || lead.five_hour >= 90)
     readonly property real effortSpeed: lead ? effortRate(lead.effort) : 1
@@ -147,9 +159,10 @@ QtObject {
     function effortShift(style) { return Effort.shift(style); }
     function effortSmash(style) { return Effort.smash(style); }
     readonly property bool thinking: thoughts !== "off" && activity === "work" && !!lead
-    readonly property int busyCount: sessionChoices.filter(s => s.phase !== "idle").length
+    readonly property int busyCount: sessionSnapshot.busy
+    readonly property bool anyWorking: sessionSnapshot.work
 
-    function sessionChoice(key) { return sessionChoices.find(s => s.key === key) || null; }
+    function sessionChoice(key) { return sessionSnapshot.byKey[key] || null; }
 
     // Claude Code, Codex, OpenCode and Hermes tool names -> his working loop; anything else (MCP...) types.
     function toolAnim(tool) {
@@ -169,13 +182,25 @@ QtObject {
     }
     function roll() { return typeof dice === "number" ? dice : Math.random(); }
     function pick(list) { return list[Math.min(list.length - 1, Math.floor(roll() * list.length))]; }
-    // name or one of its "_2", "_3"... variants (every one the manifest has), at random.
+    // name or one of its "_2", "_3"... variants (every one the manifest has), at random. At Christmas its festive ones ("xmas_" + name,
+    // and their own "_2"...) join in, and come up more often than not.
     function variants(name) {
         const all = [name];
         if (manifest) for (let i = 2; manifest.animations[name + "_" + i]; i++) all.push(name + "_" + i);
+        return all.concat(festive(name));
+    }
+    function festive(name) {
+        const all = [], base = "xmas_" + name;
+        if (christmas && manifest && manifest.animations[base]) {
+            all.push(base);
+            for (let i = 2; manifest.animations[base + "_" + i]; i++) all.push(base + "_" + i);
+        }
         return all;
     }
-    function variant(name) { return pick(variants(name)); }
+    function variant(name) {
+        const extra = festive(name);
+        return extra.length && roll() < 0.6 ? pick(extra) : pick(variants(name).filter(n => extra.indexOf(n) < 0));
+    }
 
     // Thought line pieces, pure so they can be checked without waiting.
     function clip(text, n) { text = String(text); return text.length > n ? text.slice(0, Math.max(0, n - 1)) + "…" : text; }
@@ -437,13 +462,50 @@ QtObject {
         saveQuotas(next);
         resetScene(events);
     }
-    readonly property QtObject quotaTimer: Timer {
-        interval: 1000; repeat: true; running: clawd.enabled
-        onTriggered: { clawd.checkQuotaResets(); clawd.checkCodexSchedule(); }
+    // One-shot deadline timer: armed for the next watched quota reset or scheduled Codex reset, and rearmed when they change.
+    function nextQuotaDeadline() {
+        let next = 0;
+        for (const key of Object.keys(quotas || {})) {
+            const q = quotas[key];
+            if (!q || !q.watched || q.consumed) continue;
+            const at = Number(q.resets);
+            if (!Number.isFinite(at) || at <= 0) continue;
+            const ms = at * 1000;
+            if (ms <= Date.now()) return 1;
+            if (!next || ms < next) next = ms;
+        }
+        const sched = codexSchedule;
+        if (sched && Number.isFinite(Number(sched.at))) {
+            const ms = Number(sched.at) * 1000;
+            if (ms <= Date.now()) return 1;
+            if (!next || ms < next) next = ms;
+        }
+        return next;
     }
+    function rearmQuotaTimer() {
+        if (!enabled || instances <= 0) { quotaTimer.stop(); return; }
+        const due = nextQuotaDeadline();
+        if (!due) { quotaTimer.stop(); return; }
+        quotaTimer.interval = Math.max(1, Math.min(2147483647, due - Date.now() + 20));
+        quotaTimer.restart();
+    }
+    readonly property QtObject quotaTimer: Timer {
+        repeat: false; running: false
+        onTriggered: { clawd.checkQuotaResets(); clawd.checkCodexSchedule(); clawd.rearmQuotaTimer(); }
+    }
+    onEnabledChanged: { rearmQuotaTimer(); rearmCodexTimers(); }
+    onInstancesChanged: { rearmQuotaTimer(); rearmCodexTimers(); }
+    onPetAsleepChanged: rearmCodexTimers()
+    onQuotasChanged: rearmQuotaTimer()
+    onCodexScheduleChanged: rearmQuotaTimer()
     // Announced and banked Codex resets (codex-resets.com, free, no key): the scheduled time and new announcements.
+    function rearmCodexTimers() {
+        const on = enabled && instances > 0 && !petAsleep;
+        if (codexResetsTimer.running !== on) codexResetsTimer.running = on;
+        if (codexTimer.running !== on) codexTimer.running = on;
+    }
     readonly property QtObject codexResetsTimer: Timer {
-        interval: 60000; repeat: true; running: clawd.enabled
+        interval: 60000; repeat: true; running: false
         triggeredOnStart: true; onTriggered: if (!codexResetsProc.running) codexResetsProc.running = true
     }
     readonly property QtObject codexResetsProc: Process {
@@ -451,7 +513,7 @@ QtObject {
         stdout: StdioCollector { onStreamFinished: if (text) clawd.ingestCodexResets(text) }
     }
     readonly property QtObject codexTimer: Timer {
-        interval: 30000; repeat: true; running: clawd.enabled
+        interval: 30000; repeat: true; running: false
         triggeredOnStart: true; onTriggered: if (!codexProc.running) codexProc.running = true
     }
     readonly property QtObject codexProc: Process {
@@ -487,16 +549,16 @@ QtObject {
         const now = Date.now();
         let next = null;
         for (const [key, s] of Object.entries(sessions)) {
-            let updated = null;
+            let updated = null, subs = null;
             if (s.phase === "work" && now - (s.verbAt || 0) >= 30000) updated = Object.assign({}, s, { verb: pick(verbs), verbAt: now });
-            const subs = Object.assign({}, (updated || s).subs || {});
-            for (const [id, sub] of Object.entries(subs)) if (sub.phase === "work" && now - (sub.verbAt || 0) >= 30000) {
-                updated = updated || Object.assign({}, s);
+            for (const [id, sub] of Object.entries(s.subs || {})) if (sub.phase === "work" && now - (sub.verbAt || 0) >= 30000) {
+                if (!subs) subs = Object.assign({}, s.subs);
                 subs[id] = Object.assign({}, sub, { verb: pick(verbs), verbAt: now });
             }
-            if (updated) {
+            if (updated || subs) {
                 next = next || Object.assign({}, sessions);
-                if (Object.keys(subs).length) updated.subs = subs;
+                if (updated && subs) updated.subs = subs;
+                else if (subs) updated = Object.assign({}, s, { subs });
                 next[key] = updated;
             }
         }
@@ -522,7 +584,7 @@ QtObject {
         stdout: StdioCollector { onStreamFinished: { clawd.verbsProc.busy = false; clawd.takeVerbs(text); } }
         onExited: busy = false
     }
-    Component.onCompleted: loadVerbs()
+    Component.onCompleted: { loadVerbs(); rearmQuotaTimer(); rearmCodexTimers(); }
     // A lower rank never replaces a higher one, unless the same key (that session moved on); shell bubbles (key "shell:...") fade sooner.
     function say(key, kind, text) {
         if (bubble && bubble.key !== key && !Mind.outranks(kind, bubble.kind)) return;
@@ -561,7 +623,7 @@ QtObject {
     function play(name) {
         if (!enabled) return "off";
         // the limit scenes (limit = either at random) and the revival are scenes, not strips
-        if (!manifest || ["limit", "limit5", "nuclear", "bsod", "panic", "crash", "revive", "recharge", "weekly", "surge", "limit7", "throw", "toss"].indexOf(name) < 0 && Acts.NAMES.indexOf(name) < 0 && Dreams.NAMES.indexOf(name) < 0 && !Object.prototype.hasOwnProperty.call(manifest.animations, name)) return "unknown";
+        if (!manifest || ["limit", "limit5", "nuclear", "bsod", "panic", "crash", "revive", "recharge", "weekly", "surge", "limit7", "throw", "toss"].indexOf(name) < 0 && Acts.NAMES.indexOf(name) < 0 && Dreams.NAMES.indexOf(name) < 0 && Snow.NAMES.indexOf(name) < 0 && !Object.prototype.hasOwnProperty.call(manifest.animations, name)) return "unknown";
         command("play", name);
         return "ok";
     }

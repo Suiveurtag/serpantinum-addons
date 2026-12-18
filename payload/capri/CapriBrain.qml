@@ -29,6 +29,9 @@ Item {
     property int revision: 0
     readonly property bool dnd: Config.getSetting("notifications.dnd", false)
     readonly property string langSetting: Config.getSetting("addonsV2CapriLanguage", "auto")
+    property string appliedSettings: ""
+    readonly property var relevantSettings: ["Assistant", "Watching", "Linked", "UserName", "Persona", "Memories", "MyLines",
+        "Jealous", "Reminders", "Wander", "Possess", "Rest", "WatchScreen", "LookAsked"]
     readonly property string lang: ["fr", "en", "es", "pt", "ru"].indexOf(langSetting === "auto" ? I18n.currentLang : langSetting) >= 0 ? (langSetting === "auto" ? I18n.currentLang : langSetting) : "en"
     readonly property var labels: {
         const r = revision;
@@ -100,12 +103,30 @@ Item {
             root.suspended = phase === "start";
         };
         head = engine.capri.head();
+        appliedSettings = settingsSignature();
         revision++;
         chatController.start();
         chatController.rpc("sounds").then(list => engine.voice.loadCustom(list));
         windows();
         const queued = pendingEvents; pendingEvents = [];
         queued.forEach(evt => root.handle(evt));
+    }
+    function settingsSignature() {
+        const parts = [langSetting];
+        for (const key of relevantSettings) {
+            const value = typeof Config.peekSetting === "function" ? Config.peekSetting("addonsV2Capri" + key, null) : Config.getSetting("addonsV2Capri" + key, null);
+            parts.push(value && typeof value === "object" ? JSON.stringify(value) : String(value));
+        }
+        return parts.join("|");
+    }
+    function settingsChanged() {
+        if (!runtime) return;
+        const signature = settingsSignature();
+        if (signature === appliedSettings) return;
+        appliedSettings = signature;
+        runtime.configure();
+        chatController.configureLook();
+        revision++;
     }
     function openMenu() {
         if (!runtime)
@@ -243,6 +264,7 @@ Item {
     }
     onLangChanged: if (runtime) {
         runtime.configure();
+        appliedSettings = settingsSignature();
         revision++;
     }
     Connections {
@@ -254,11 +276,7 @@ Item {
     Connections {
         target: Config
         function onRawSettingsChanged() {
-            if (root.runtime) {
-                root.runtime.configure();
-                chatController.configureLook();
-                root.revision++;
-            }
+            root.settingsChanged();
         }
     }
     Connections {

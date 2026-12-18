@@ -28,12 +28,15 @@ QtObject {
         if (!on) { root.agendaOpen = false; root.selectedDay = null; }
     }
     // Settings load after the shell starts, so react to the flag changing too.
-    onEnabledChanged: Quickshell.execDetached(["systemctl", "--user", root.enabled ? "start" : "stop", root.unit])
+    onEnabledChanged: {
+        Quickshell.execDetached(["systemctl", "--user", root.enabled ? "start" : "stop", root.unit]);
+        if (root.enabled) root.tick();
+    }
     Component.onCompleted: if (!root.enabled) Quickshell.execDetached(["systemctl", "--user", "stop", root.unit])
 
     property var state: null
     property double now: Date.now()
-    readonly property double todayStart: root.startOfDay(root.now).getTime()
+    property double todayStart: root.startOfDay(Date.now()).getTime()
     readonly property var today: new Date(root.todayStart)
 
     // UI state shared by the clock panel and the agenda.
@@ -101,17 +104,23 @@ QtObject {
         return index;
     }
 
-    // First event that is happening now or starts next (timed events, not declined), within the chosen window.
+    // Timed, accepted events sorted once per calendar change; the chip only scans this list as time passes.
+    readonly property var chipCandidates: {
+        if (!root.enabled || root.chipMode === "never") return [];
+        const list = [];
+        for (const e of root.events) if (!e.allDay && e.rsvp !== "declined") list.push(e);
+        return list.sort((a, b) => a.start - b.start);
+    }
+    // First event that is happening now or starts next, within the chosen window.
     readonly property var nextEvent: {
-        let best = null;
-        if (!root.enabled || root.chipMode === "never") return best;
-        const ongoingOnly = root.chipMode === "ongoing";
-        const limit = ongoingOnly ? root.now : root.now + root.chipHours * 3600000;
-        for (const e of root.events) {
-            if (e.allDay || e.rsvp === "declined" || e.end <= root.now || e.start > limit) continue;
-            if (!best || e.start < best.start) best = e;
+        if (!root.enabled || root.chipMode === "never") return null;
+        const limit = root.chipMode === "ongoing" ? root.now : root.now + root.chipHours * 3600000;
+        for (const e of root.chipCandidates) {
+            if (e.end <= root.now) continue;
+            if (e.start > limit) break;
+            return e;
         }
-        return best;
+        return null;
     }
 
     // ------------------------------------------------------------------ helpers
@@ -514,8 +523,14 @@ QtObject {
         }
     }
 
+    function tick() {
+        const current = Date.now();
+        root.now = current;
+        const start = root.startOfDay(current).getTime();
+        if (start !== root.todayStart) root.todayStart = start;
+    }
     property Timer clock: Timer {
-        interval: 15000; running: true; repeat: true; triggeredOnStart: true
-        onTriggered: root.now = Date.now()
+        interval: 30000; running: root.enabled; repeat: true; triggeredOnStart: true
+        onTriggered: root.tick()
     }
 }

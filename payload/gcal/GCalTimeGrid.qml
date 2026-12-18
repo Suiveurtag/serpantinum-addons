@@ -306,12 +306,25 @@ Item {
                         cursorShape: Qt.CrossCursor
                         property real y0: 0
                         property real y1: 0
+                        // Animate one snapped edge only. Animating y and height independently makes the
+                        // top and bottom edges fight each other when the gesture goes upward.
+                        property real previewEdge: 0
                         property bool drawing: false
                         function snapMin(y, step) { return Math.max(0, Math.min(1440, Math.round(y / root.hourH * 60 / step) * step)); }
-                        onPressed: (m) => { y0 = m.y; y1 = m.y; drawing = false; }
+                        Behavior on previewEdge {
+                            enabled: drawMa.drawing
+                            NumberAnimation { duration: 90 }
+                        }
+                        onPressed: (m) => {
+                            y0 = m.y;
+                            y1 = m.y;
+                            previewEdge = snapMin(y0, root.snap);
+                            drawing = false;
+                        }
                         onPositionChanged: (m) => {
                             if (!pressed) return;
                             y1 = m.y;
+                            previewEdge = snapMin(y1, root.snap);
                             if (!drawing && Math.abs(y1 - y0) > root.s(8)) { drawing = true; grid.busy = true; }
                         }
                         onReleased: {
@@ -330,16 +343,15 @@ Item {
                     }
                     Rectangle {
                         visible: drawMa.drawing
-                        readonly property real topMin: drawMa.snapMin(Math.min(drawMa.y0, drawMa.y1), root.snap)
-                        readonly property real bottomMin: Math.max(topMin + root.snap, drawMa.snapMin(Math.max(drawMa.y0, drawMa.y1), root.snap))
+                        readonly property real anchorMin: drawMa.snapMin(drawMa.y0, root.snap)
+                        readonly property real topMin: Math.min(anchorMin, drawMa.previewEdge)
+                        readonly property real bottomMin: Math.max(topMin + root.snap, Math.max(anchorMin, drawMa.previewEdge))
                         x: root.s(2); width: parent.width - root.s(6)
                         y: root.yOf(topMin)
                         height: root.yOf(bottomMin) - y
                         radius: root.s(8)
                         color: Qt.alpha(root.agenda.accent, 0.3)
                         border.width: 1; border.color: root.agenda.accent
-                        Behavior on y { NumberAnimation { duration: 90 } }
-                        Behavior on height { NumberAnimation { duration: 90 } }
                         Text {
                             x: root.s(8); y: root.s(4)
                             text: GCal.fmtTime(column.date.getTime() + parent.topMin * 60000) + " – " + GCal.fmtTime(column.date.getTime() + parent.bottomMin * 60000)

@@ -29,8 +29,29 @@ Item {
     property var fx: null
     property var mask: null
     property var chip: null
+    property bool bodyHidden: false
+    property string bodyMode: "idle"
+    property bool bodyPerched: false
+    property double clockAt: Infinity
+    property bool clockPumping: false
 
     function asset(name) { return Qt.resolvedUrl("assets/" + name).toString(); }
+
+    // The JS clock only wakes for the next due timeout or animation frame; hidden/stowed bodies do not
+    // request frames at all, so the host Timer sleeps until the next generator sleep/interval.
+    function wakeClock() {
+        if (!clockPumping) scheduleClock();
+    }
+    function scheduleClock() {
+        if (!capri) { clock.stop(); clockAt = Infinity; return; }
+        const delay = Util.nextDelay();
+        if (!isFinite(delay)) { clock.stop(); clockAt = Infinity; return; }
+        const due = Util.performance.now() + delay;
+        if (clock.running && due >= clockAt - 0.5) return;
+        clockAt = due;
+        clock.interval = Math.max(1, Math.ceil(delay));
+        clock.restart();
+    }
 
     // The IPC "act" command: one of her moves, else an act from acting.mjs ("gaze" and "fall" are both: the move wins).
     function act(name, arg) {
@@ -66,6 +87,7 @@ Item {
         Util.reducedMotion.matches = !Capri.animationEnabled;
         Util.storage.getItem = key => Config.getSetting("addonsV2CapriState." + key, null);
         Util.storage.setItem = (key, value) => Config.setSetting("addonsV2CapriState." + key, value);
+        Util.setWake(wakeClock);
         const intro = {};
         cels.forEach(k => intro[k] = asset("intro-" + k + ".webp"));
         const shots = {};
@@ -79,12 +101,16 @@ Item {
             width, height,
             draw: p => pet.draw(p),
             resize: scale => pet.scale = scale,
-            setHidden: hidden => pet.visible = !hidden,
+            setHidden: hidden => { pet.visible = !hidden; bodyHidden = hidden; },
+            mode: mode => bodyMode = mode,
+            perched: perched => bodyPerched = perched,
             place: t => {
                 pet.place(t);
                 hitbox.x = t.box.x; hitbox.y = t.box.y; hitbox.width = t.box.w; hitbox.height = t.box.h;
             },
         } });
+        bodyMode = capri.mode;
+        bodyPerched = false;
         setView(width, height, world && world.here ? world.here.floor : height);
         capri.setScale(Config.getSetting("addonsV2CapriScale", 0.6));
         capri.chipAt = () => chip.center();
@@ -104,6 +130,7 @@ Item {
             } : capri.spot("post");
             capri.intro(to);
         }
+        scheduleClock();
     }
 
     function setView(w, h, floor) {
@@ -114,7 +141,7 @@ Item {
     }
 
     Component.onCompleted: images.forEach(url => fxCanvas.loadImage(url))
-    Component.onDestruction: Util.reset()
+    Component.onDestruction: { Util.setWake(null); Util.reset() }
 
     Connections {
         target: Capri
@@ -122,12 +149,16 @@ Item {
         function onCommand(name, arg) { Capri.reply = engine.act(name, arg); }
     }
 
-    // The clock for everything in js/: timeouts, tweens, her drawings, the fx frames.
+    // The clock for everything in js/: timeouts, tweens, her drawings, the fx frames. Wakes on demand.
     Timer {
-        interval: 16
-        repeat: true
-        running: engine.capri !== null
-        onTriggered: Util.pump()
+        id: clock
+        repeat: false
+        onTriggered: {
+            engine.clockAt = Infinity;
+            engine.clockPumping = true;
+            try { Util.pump() } finally { engine.clockPumping = false }
+            engine.scheduleClock();
+        }
     }
 
     CapriVoice { id: voice }

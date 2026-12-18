@@ -1,37 +1,83 @@
 // capri-desktop src/renderer/js/util.js (licence in ../LICENSE), for QML's JavaScript engine: it has
 // no setTimeout, requestAnimationFrame, performance or matchMedia, so they live here, driven by
-// pump() from one QML Timer (CapriEngine.qml). Only what Capri's body, fx and forms use.
+// pump() from one demand-driven QML Timer (CapriEngine.qml). Only what Capri's body, fx and forms use.
 
 const T0 = Date.now();
 export const performance = { now: () => Date.now() - T0 };
 
+const FRAME_MS = 1000 / 60;
 let timers = [];
 let frames = [];
+let frameDue = Infinity;
+let wake = null;
+
+// CapriEngine.qml registers its scheduler callback so new work can wake the host timer early.
+export function setWake(fn) { wake = fn; }
+function notify() { if (wake) wake(); }
+
 export function setTimeout(fn, ms = 0) {
-  const t = { at: performance.now() + ms, fn };
+  const t = { at: performance.now() + Math.max(0, Number(ms) || 0), fn };
   timers.push(t);
+  notify();
   return t;
 }
 export function clearTimeout(t) {
-  timers = timers.filter((x) => x !== t);
+  if (!t) return;
+  t.cancelled = true;
+  const i = timers.indexOf(t);
+  if (i >= 0) {
+    timers.splice(i, 1);
+    notify();
+  }
 }
 export function requestAnimationFrame(fn) {
   frames.push(fn);
+  if (frameDue === Infinity) frameDue = performance.now() + FRAME_MS;
+  notify();
 }
+
+// How long the host timer may sleep before the next timeout or animation frame is due.
+export function nextDelay() {
+  const now = performance.now();
+  let next = Infinity;
+  for (let i = 0; i < timers.length; i++) if (timers[i].at < next) next = timers[i].at;
+  if (frames.length && frameDue < next) next = frameDue;
+  return next === Infinity ? Infinity : Math.max(0, next - now);
+}
+
 // One tick of the host clock: due timeouts, then this frame's callbacks.
 export function pump() {
   const now = performance.now();
-  const due = timers.filter((t) => t.at <= now);
-  if (due.length) timers = timers.filter((t) => t.at > now);
-  for (const t of due) { if (t.interval) { t.at = now + t.interval; timers.push(t); } t.fn(); }
-  const run = frames;
-  frames = [];
-  for (const fn of run) fn(now);
+  if (timers.length) {
+    const due = [];
+    let keep = 0;
+    for (let i = 0; i < timers.length; i++) {
+      const t = timers[i];
+      if (t.at <= now) due.push(t);
+      else timers[keep++] = t;
+    }
+    timers.length = keep;
+    for (let i = 0; i < due.length; i++) {
+      const t = due[i];
+      if (t.interval) {
+        t.at = now + t.interval;
+        timers.push(t);
+      }
+      t.fn();
+    }
+  }
+  if (frames.length) {
+    const run = frames;
+    frames = [];
+    frameDue = Infinity;
+    for (let i = 0; i < run.length; i++) run[i](now);
+  }
 }
 // Capri turned off: nothing left to call into destroyed QML items.
 export function reset() {
   timers = [];
   frames = [];
+  frameDue = Infinity;
 }
 
 // async/await is missing too: co(generator) runs a generator that yields promises, as an async function would.

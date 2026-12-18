@@ -45,6 +45,13 @@ ANIMATIONS += ['drag_catch', 'cry']
 FLYING = ['fly_super', 'fly_flail', 'fly_joy', 'fly_ball', 'fly_star', 'fly_swim', 'fly_chill']
 LANDINGS = ['land_face', 'land_sit', 'land_tada', 'land_hero', 'land_roll']
 ANIMATIONS += FLYING + ['fly_apex', 'wall_splat'] + LANDINGS
+# lot 14: Christmas (Clawd.christmas): a festive working loop per tool family, think and happy, the fidgets and the seated cocoa; his games
+# in Snow Hush's snow (js/snow.mjs)
+XMAS_WORK = ['xmas_work', 'xmas_edit', 'xmas_read', 'xmas_bash', 'xmas_search', 'xmas_web', 'xmas_task', 'xmas_todo']
+XMAS_FIDGETS = ['xmas_bell', 'xmas_cocoa', 'xmas_candy', 'xmas_carol', 'xmas_gift', 'xmas_cookie', 'xmas_snowflake']
+SNOW = ['snow_scoop', 'snow_throw', 'snow_dive', 'snow_stuck', 'snow_pop', 'snow_angel_in', 'snow_angel', 'snow_angel_out', 'snow_dig']
+XMAS_CLIPS = XMAS_WORK + ['xmas_think', 'xmas_happy'] + XMAS_FIDGETS + ['xmas_sit_cocoa'] + SNOW
+ANIMATIONS += XMAS_CLIPS
 SPECIALS = ['book_idle', 'book_blink', 'bike_ride', 'broom_fly', 'boat_idle', 'boat_row_in', 'boat_row', 'boat_row_out', 'boat_row_brief', 'boat_fish_in', 'boat_fish_wait', 'boat_fish_catch', 'boat_fish_out', 'boat_bino', 'carry_walk', 'camp_stand', 'camp_fire_build', 'camp_fire_burn', 'camp_fire_die', 'camp_binoc_raise', 'camp_binoc_look_right', 'camp_binoc_flip_left', 'camp_binoc_look_left', 'camp_binoc_lower', 'camp_camera_raise', 'camp_camera_shoot', 'camp_camera_away', 'camp_lie_down', 'camp_lie_idle', 'camp_stand_up', 'content_idle', 'content_bounce']  # the idle specials: own canvas (w, h) and grip
 # his long idle activities (scripts/clawd/activities): {activity: its strips}, in manifest order
 ACTIVITIES = {
@@ -61,10 +68,12 @@ ACTIVITIES = {
     'stars': 'in look shoot draw planet out',
     'zen': 'in breathe tree rise float fall out',
     'sweep': 'in go rest sneeze dance out',
+    'tree': 'in hang_1 hang_2 hang_3 garland star admire out',      # lot 14: Christmas
+    'snowman': 'in roll stack face admire out',
 }
 ACTIVITIES = {name: [f'{name}_{strip}' for strip in strips.split()] for name, strips in ACTIVITIES.items()}
 ACTIVITY_LOOPS = {'cook_stir', 'game_play', 'game_boss', 'garden_wait_0', 'garden_wait_1', 'garden_wait_2', 'garden_admire_sun', 'garden_admire_tulip', 'guitar_play', 'guitar_sing', 'guitar_solo',
-                  'gym_pant', 'knit_1', 'knit_2', 'knit_3', 'movie_watch', 'stars_look', 'sweep_go', 'zen_breathe', 'zen_float'}
+                  'gym_pant', 'knit_1', 'knit_2', 'knit_3', 'movie_watch', 'stars_look', 'sweep_go', 'zen_breathe', 'zen_float', 'tree_admire', 'snowman_admire'}
 SPECIALS += [strip for strips in ACTIVITIES.values() for strip in strips]
 ANIMATIONS += SPECIALS
 HOOKS = ROOT/'scripts/clawd/hooks.py'
@@ -85,6 +94,9 @@ SHADERS = ['aura', 'bulge', 'clone', 'desk', 'dream', 'evil', 'fx', 'lens', 'nuk
 # lot 7: the blanket clips (and the nightmare's jolt): blanket blue, quilting, pink trim, sweat
 SLEEPY = PALETTE | {(0x6F, 0x8F, 0xD8, 255), (0x4A, 0x63, 0xB0, 255), (0xF4, 0xB6, 0xC8, 255), (0x8F, 0xD3, 0xFF, 255)}
 SLEEPY_CLIPS = ('sleep_blanket_in', 'sleep_blanket', 'sleep_blanket_roll', 'sleep_blanket_out', 'sleep_jolt')
+# lot 14: reds, greens, golds, browns, white, ice, blue, grey
+XMAS = PALETTE | {tuple(bytes.fromhex(c)) + (255,) for c in
+                  ('E5484D', 'A92D35', '6DB35F', '3F7D45', 'FFD56B', 'D99A2B', '5D3A1E', '8A5A33', 'C98F55', 'FFFFFF', '8FD3FF', '6F8FD8', '8C8782')}
 COLORS = {'base': '#1e1e2e', 'mantle': '#181825', 'crust': '#11111b', 'text': '#cdd6f4', 'subtext0': '#a6adc8', 'subtext1': '#bac2de', 'surface0': '#313244',
           'surface1': '#45475a', 'surface2': '#585b70', 'overlay0': '#6c7086', 'overlay1': '#7f849c', 'overlay2': '#9399b2', 'blue': '#89b4fa', 'primary': '#89b4fa',
           'mauve': '#cba6f7', 'green': '#a6e3a1', 'red': '#f38ba8', 'pink': '#f5c2e7', 'yellow': '#f9e2af', 'peach': '#fab387'}
@@ -178,9 +190,9 @@ class ClawdInstallTests(unittest.TestCase):
         copied = clawd.resources(PAYLOAD, qs)
         files = sorted(p for p in PAYLOAD.rglob('*') if p.is_file())
         names = {str(p.relative_to(PAYLOAD)) for p in files}
-        expected = ({line.split()[-1].removeprefix('clawd/') for line in clawd.TYPES} | {'sprites/clawd.json'} | {f'sprites/{a}.png' for a in ANIMATIONS + ['hand', 'antimatter', 'smoke', 'mushroom', 'orchestra', 'clone', 'gemini', 'christmas-hat', 'catboy']}
+        expected = ({line.split()[-1].removeprefix('clawd/') for line in clawd.TYPES} | {'sprites/clawd.json'} | {f'sprites/{a}.png' for a in ANIMATIONS + ['hand', 'antimatter', 'smoke', 'mushroom', 'orchestra', 'clone', 'gemini', 'christmas-hat', 'catboy', 'christmas-catboy', 'snowcap']}
                     | {f'sprites/pirate_{p.name}' for p in (ROOT/'scripts/clawd/pirate').iterdir()}
-                    | {'js/world.mjs', 'js/mind.mjs', 'js/beat.mjs', 'js/acts.mjs', 'js/dreams.mjs', 'js/effort.mjs', 'js/fidgets.mjs', 'js/flights.mjs', 'shaders/manifest.json'} | {f'shaders/{n}.frag{q}' for n in SHADERS for q in ('', '.qsb')})
+                    | {'js/world.mjs', 'js/mind.mjs', 'js/beat.mjs', 'js/acts.mjs', 'js/dreams.mjs', 'js/effort.mjs', 'js/fidgets.mjs', 'js/flights.mjs', 'js/snow.mjs', 'shaders/manifest.json'} | {f'shaders/{n}.frag{q}' for n in SHADERS for q in ('', '.qsb')})
         self.assertEqual(names, expected)  # nothing stray gets installed
         self.assertEqual(len(copied), len(files))
         hashed = {}
@@ -268,7 +280,7 @@ class ClawdSpriteTests(unittest.TestCase):
                     self.assertEqual(image.mode, 'RGBA')
                     self.assertEqual(image.size, (clip['frames'] * cw, ch))
                     if not special:
-                        self.assertLessEqual({c for _, c in image.getcolors(image.width * image.height)}, BLAST if name == 'explode' else LIMIT if name in ('nuke', 'dead', 'dead_land', 'revive', 'tada', 'recharge', 'conduct', 'surge') else SLEEPY if name in SLEEPY_CLIPS else TEARS if name == 'cry' else PALETTE)
+                        self.assertLessEqual({c for _, c in image.getcolors(image.width * image.height)}, BLAST if name == 'explode' else LIMIT if name in ('nuke', 'dead', 'dead_land', 'revive', 'tada', 'recharge', 'conduct', 'surge') else SLEEPY if name in SLEEPY_CLIPS else TEARS if name == 'cry' else XMAS if name in XMAS_CLIPS else PALETTE)
         self.assertEqual({n for n, c in manifest['animations'].items() if c['loop']}, {'idle', 'walk', 'sit', 'sleep', 'drag', 'fall', 'work', 'alert', 'petpet', 'petpetheart',
                                                                                                'read', 'bash', 'search', 'web', 'task', 'todo',
                                                                                                'edit', 'edit_2', 'work_2', 'work_3', 'work_4', 'work_5', 'edit_3', 'read_3', 'bash_3', 'search_3', 'web_3', 'task_3', 'todo_3', 'read_2', 'bash_2', 'search_2', 'web_2', 'task_2', 'todo_2', 'sweat',
@@ -276,7 +288,8 @@ class ClawdSpriteTests(unittest.TestCase):
                                                                                                'climb', 'hang', 'shimmy', 'swing', 'dance', 'dance_2', 'drowsy', 'exhausted', 'umbrella', 'shiver', 'vibe', 'twirl', 'wiggle', 'breakdance',
                                                                                                'book_idle', 'bike_ride', 'broom_fly', 'boat_idle', 'boat_row', 'boat_fish_wait', 'carry_walk',
                                                                                                'camp_stand', 'camp_fire_burn', 'camp_binoc_look_right', 'camp_binoc_look_left', 'camp_lie_idle', 'content_idle', 'talk',
-                                                                                               'sleep_blanket', 'sleep_walk', 'drag_shake', 'drag_dizzy'} | set(FLYING) | set(FIDGETS_SIT) | set(WORK_LOT_9) | ACTIVITY_LOOPS)
+                                                                                               'sleep_blanket', 'sleep_walk', 'drag_shake', 'drag_dizzy'} | set(FLYING) | set(FIDGETS_SIT) | set(WORK_LOT_9) | ACTIVITY_LOOPS
+                         | set(XMAS_WORK) | {'xmas_sit_cocoa', 'snow_stuck', 'snow_angel', 'snow_dig'})
         self.assertEqual(manifest['animations']['perch'].get('grip'), [10.5, 12])  # seated on the ledge, legs below it
         self.assertEqual(manifest['hand']['frames'], manifest['animations']['petpet']['frames'])  # the hand is frame-locked to him
 
@@ -316,6 +329,55 @@ class ClawdSpriteTests(unittest.TestCase):
             self.assertTrue(all(n in manifest for n in names) and f'{family}_{count + 1}' not in manifest, family)
             self.assertEqual({manifest[n]['loop'] for n in names}, {family not in ('think', 'happy')}, family)
             self.assertEqual(len({b''.join(f.tobytes() for f in frames(n)) for n in names}), count, family)
+
+    def test_christmas_lot_strips(self):
+        from PIL import Image
+        manifest = json.loads((SPRITES/'clawd.json').read_text())['animations']
+        body = (0xD9, 0x77, 0x57, 255)
+        def frames(name):
+            with Image.open(SPRITES/f'{name}.png') as image:
+                strip = image.convert('RGBA')
+            return [strip.crop((21 * i, 0, 21 * (i + 1), 14)) for i in range(manifest[name]['frames'])]
+        idle = frames('idle')[0].tobytes()
+        # the fidgets and the festive think / happy play from his resting pose and hand back to it; the games end there too
+        for name in XMAS_FIDGETS + ['xmas_think', 'xmas_happy', 'snow_throw', 'snow_pop', 'snow_angel_out']:
+            strip = frames(name)
+            self.assertFalse(manifest[name]['loop'], name)
+            self.assertEqual(strip[-1].tobytes(), idle, name)
+            if name in XMAS_FIDGETS:
+                self.assertEqual(strip[0].tobytes(), idle, name)
+        for name in ('snow_scoop', 'snow_dive', 'snow_angel_in'):   # they open on it
+            self.assertEqual(frames(name)[0].tobytes(), idle, name)
+        # each game's strips follow on from one another without a jump
+        for a, b in (('snow_dive', 'snow_stuck'), ('snow_stuck', 'snow_pop'), ('snow_angel_in', 'snow_angel'), ('snow_angel', 'snow_angel_out'), ('snow_scoop', 'snow_throw')):
+            self.assertEqual(frames(a)[-1 if a not in ('snow_stuck', 'snow_angel') else 0].tobytes(), frames(b)[0].tobytes(), (a, b))
+        for name in XMAS_CLIPS:
+            strip = frames(name)
+            self.assertGreaterEqual(len({f.tobytes() for f in strip}), 4 if name not in ('snow_stuck', 'snow_angel', 'snow_dig') else 3, name)
+            hats = manifest[name]['hat']
+            for i, frame in enumerate(strip):
+                pixels = frame.load()
+                if name not in ('xmas_happy', 'snow_dive', 'snow_pop'):   # those leap: for joy, into the drift, out of it
+                    self.assertTrue(any(pixels[x, 13][3] for x in range(21)), f'{name} frame {i} is off the floor')
+                if name.startswith('xmas_'):
+                    # he is all there (less what a prop hides: the naughty-or-nice list, unrolled to the floor, covers most of him); the hat
+                    # sits on every frame, on the middle of his 13-cell head
+                    self.assertGreaterEqual(sum(pixels[x, y] == body for x in range(21) for y in range(14)), 30, f'{name} frame {i}')
+                    self.assertIsNotNone(hats[i], f'{name} frame {i}')
+                    self.assertEqual(hats[i][0] % 1, 0.5, f'{name} frame {i}: {hats[i]}')
+        # head first in the snow, his body drawn 'B': no hat on what is under the snow
+        self.assertEqual(manifest['snow_stuck']['hat'], [None] * manifest['snow_stuck']['frames'])
+        self.assertTrue(all(h is None for h in manifest['snow_dive']['hat'][4:]) and all(h for h in manifest['snow_dive']['hat'][:4]))
+        # the festive working loops are numbered as their own families: Clawd.variants mixes them in by name
+        for family in XMAS_WORK:
+            self.assertTrue(manifest[family]['loop'] and f'{family}_2' not in manifest, family)
+        # snow_throw lets go of the ball on frame 2 (js/snow.mjs HOOKS, Snow.paw): the ball is in his paw before, gone after
+        white = (255, 255, 255, 255)
+        throw = frames('snow_throw')
+        self.assertTrue(any(throw[0].load()[x, y] == white for x in range(17, 21) for y in range(0, 4)))
+        self.assertFalse(any(throw[4].load()[x, y] == white for x in range(21) for y in range(14)))
+        with Image.open(SPRITES/'christmas-catboy.png') as image, Image.open(SPRITES/'snowcap.png') as cap:
+            self.assertEqual((image.size, cap.size), ((19, 12), (39, 10)))   # the hat with the ears; three looks of the snow on it
 
     def test_activity_strips(self):
         from PIL import Image
@@ -874,6 +936,9 @@ class ClawdJsTests(unittest.TestCase):
 
     def test_throw_styles(self):
         self.node('flights.mjs', 'CLAWD_FLIGHTS_PASS')
+
+    def test_snow_games_and_footing(self):
+        self.node('snow.mjs', 'CLAWD_SNOW_PASS')
 
     def test_dreams_registry_and_sleep_events(self):
         self.node('dreams.mjs', 'CLAWD_DREAMS_PASS')

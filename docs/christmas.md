@@ -45,6 +45,8 @@ Candy cane red/white, Nordic ice/silver/pale gold.
 - Three panels unfold under the hero: **Shell**, **Lights** (four tiles that preview their bulbs; the chosen one floods gold from
   the point pressed, then relights) with **Twinkle**, and **Decorations** with one switch per area. The footer credits
   the painting and the font, and *Replay the lights* replays the switch-on.
+- With Clawd installed, Decorations opens on **Christmas Clawd**: Clawd's own setting (`addonsV2ClawdChristmas`, his card's
+  `season` row), his Santa hat, festive animations and games in Snow Hush's snow ([`clawd.md`](clawd.md#christmas)).
 
 ### In the shell
 

@@ -55,6 +55,31 @@ Scope {
         }
     }
 
+    // Clawd, the desktop pet, plays in the snow: the engine says it knows him (SNOWHUSH_BRIDGE 2) once it reads his lines,
+    // then tells how the snow lies under his feet (SNOWHUSH_CLAWD {output, snow, surface, feet, drift, snowing, layer}: px up from
+    // what he stands on, a drift [x, depth] along the ground, how hard it snows 0..1, the layer the snow is drawn on). He says
+    // where he stands (clawdPose) and what he does in it (clawdAct): js/snow.mjs on his side.
+    property int bridge: 0
+    property var footing: null
+    property string lastPose: ""
+    readonly property bool snowy: root.mode === "snow" || root.mode === "new-year"   // what falls is snow
+
+    // pose: {output, x, y, w, grounded, give, sink} in global logical px (y: the level he stands on), null once he is gone.
+    function clawdPose(pose: var): void {
+        if (root.bridge < 2 || !engine.running || !root.enabled) return;
+        const data = JSON.stringify({ clawd: pose || null });
+        if (data === root.lastPose) return;
+        root.lastPose = data;
+        engine.write(data + "\n");
+        if (!pose) root.footing = null;
+    }
+
+    // act: {what: throw | screen | land | press | scoop | kick | shake | puff, output, x, y, ...}, see the engine's serpantinum.rs.
+    function clawdAct(act: var): void {
+        if (root.bridge < 2 || !engine.running || !root.enabled || !act) return;
+        engine.write(JSON.stringify({ act: act }) + "\n");
+    }
+
     function resetBuild(): void {
         root.building = false;
         root.buildStage = "";
@@ -70,6 +95,12 @@ Scope {
         } else if (line === "SNOWHUSH_BUILD") {
             root.building = true;
             root.buildStartedAt = Date.now();
+        } else if (line.startsWith("SNOWHUSH_BRIDGE ")) {
+            root.bridge = Number(line.slice(16)) || 0;
+            root.lastPose = "";
+        } else if (line.startsWith("SNOWHUSH_CLAWD ")) {
+            try { root.footing = JSON.parse(line.slice(15)); }
+            catch (error) { root.footing = null; }
         } else if (line.startsWith("SNOWHUSH_PROGRESS ")) {
             const parts = line.split(" ");
             root.building = true;
@@ -242,6 +273,9 @@ Scope {
         stderr: StdioCollector { id: diagnostics }
         onExited: (code, status) => {
             root.resetBuild();
+            root.bridge = 0;
+            root.footing = null;
+            root.lastPose = "";
             root.verifiedPid = 0;
             startupDeadline.stop();
             modeStep.stop();
@@ -328,7 +362,7 @@ Scope {
         function select(mode: string): bool { return root.selectMode(mode); }
         function status(): string {
             return JSON.stringify({ enabled: root.enabled, ready: root.modeItems.length > 0, mode: root.mode, surfaces: root.surfaces.size,
-                                    pending: root.requestedMode, error: root.error || root.modeError,
+                                    pending: root.requestedMode, error: root.error || root.modeError, bridge: root.bridge, clawd: root.footing,
                                     build: root.building ? { stage: root.buildStage, done: root.buildDone, total: root.buildTotal,
                                                              progress: root.buildProgress } : null });
         }

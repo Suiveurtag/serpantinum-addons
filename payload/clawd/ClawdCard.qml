@@ -382,6 +382,25 @@ Rectangle {
                     T { visible: !card.compact; color: card.dim; text: "  ⎿ cat ears and whiskers" }
                 }
                 Line {
+                    label: "season"
+                    Key {
+                        objectName: "clawdChristmas"
+                        label: (Clawd.christmas ? "[x]" : "[ ]") + " christmas"
+                        accessibleName: "Christmas"
+                        checkable: true; checked: Clawd.christmas
+                        onActivated: Config.setSetting("addonsV2ClawdChristmas", !Clawd.christmas)
+                    }
+                    Key {
+                        objectName: "clawdSnow"
+                        visible: Clawd.christmas
+                        label: (Clawd.snowPlay ? "[x]" : "[ ]") + " snow"
+                        accessibleName: "Play in the snow"
+                        checkable: true; checked: Clawd.snowPlay
+                        onActivated: Config.setSetting("addonsV2ClawdSnow", !Clawd.snowPlay)
+                    }
+                    T { visible: !card.compact; color: card.dim; text: "  ⎿ Santa hat, festive loops, plays in Snow Hush's snow" }
+                }
+                Line {
                     // his colour (and the spinner's) follows the effort of the session at work
                     label: "effort"
                     Key {

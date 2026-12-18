@@ -47,7 +47,40 @@ Scope {
     readonly property var here: displays.find(d => d.id === Capri.screenName) || null
     readonly property var surface: surfaces[Capri.screenName] || null
     readonly property var cursor: World.cursor(displays, here, pointer)
+    readonly property bool bodyActive: !!engine.capri && !engine.bodyHidden
+    readonly property var ignoredEvents: ["windowtitle", "windowtitlev2", "activelayout", "submap", "bell", "screencast", "screencastv2"]
     signal send(var message)
+
+    function sameDisplays(a, b) {
+        if (a === b) return true;
+        if (!a || !b || a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {
+            const x = a[i], y = b[i];
+            if (x === y) continue;
+            if (!x || !y || x.id !== y.id || x.x !== y.x || x.y !== y.y || x.w !== y.w || x.h !== y.h
+                || x.floor !== y.floor || x.workspace !== y.workspace || x.special !== y.special) return false;
+        }
+        return true;
+    }
+    function sameClients(a, b) {
+        if (a === b) return true;
+        if (!a || !b || a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {
+            const x = a[i], y = b[i];
+            if (x === y) continue;
+            if (!x || !y || x.address !== y.address || x.pid !== y.pid || x.title !== y.title || x.class !== y.class
+                || x.focusHistoryID !== y.focusHistoryID || x.hidden !== y.hidden || x.mapped !== y.mapped
+                || x.minimized !== y.minimized || x.pinned !== y.pinned || x.floating !== y.floating
+                || x.fullscreen !== y.fullscreen || x.maximized !== y.maximized
+                || (x.workspace && x.workspace.id) !== (y.workspace && y.workspace.id)
+                || (x.at && x.at[0]) !== (y.at && y.at[0]) || (x.at && x.at[1]) !== (y.at && y.at[1])
+                || (x.size && x.size[0]) !== (y.size && y.size[0]) || (x.size && x.size[1]) !== (y.size && y.size[1])) return false;
+        }
+        return true;
+    }
+    function samePosition(a, b) {
+        return !!a && a.screen === b.screen && a.x === b.x && a.y === b.y;
+    }
 
     function registerSurface(name, window) {
         const next = Object.assign({}, surfaces); next[name] = window; surfaces = next;
@@ -60,10 +93,13 @@ Scope {
         if (nativeAvailable && !clientSocket.connected) clientSocket.connected = true;
     }
     function snapshot() {
-        if (JSON.stringify(monitorLayout) !== JSON.stringify(displays)) displays = monitorLayout;
-        clients = nativeAvailable ? liveClients.map(c => Object.assign({}, c, { minimized: !!minimized[c.address] })) : niri ? liveClients : [];
-        foreground = niri ? ((clients.find(c => c.focusHistoryID === 0) || {}).address || "") : Hyprland.activeToplevel ? "0x" + Hyprland.activeToplevel.address.replace(/^0x/, "") : "";
-        foregroundClient = clients.find(c => c.address === foreground) || null;
+        if (!sameDisplays(monitorLayout, displays)) displays = monitorLayout;
+        const nextClients = nativeAvailable ? liveClients.map(c => Object.assign({}, c, { minimized: !!minimized[c.address] })) : niri ? liveClients : [];
+        if (!sameClients(clients, nextClients)) clients = nextClients;
+        const nextForeground = niri ? ((clients.find(c => c.focusHistoryID === 0) || {}).address || "") : Hyprland.activeToplevel ? "0x" + Hyprland.activeToplevel.address.replace(/^0x/, "") : "";
+        if (foreground !== nextForeground) foreground = nextForeground;
+        const nextClient = clients.find(c => c.address === foreground) || null;
+        if (foregroundClient !== nextClient) foregroundClient = nextClient;
         if (!displays.some(d => d.id === Capri.screenName)) {
             const saved = Config.getSetting("addonsV2CapriPosition", null);
             const preferred = Capri.screenName || (saved ? saved.screen : "");
@@ -150,7 +186,7 @@ Scope {
         if (!c || !here || !c.free || c.stance !== "stand") return;
         const value = { screen: Capri.screenName, x: Math.round(c.pos.x), y: Math.round(c.pos.y) };
         const previous = Config.getSetting("addonsV2CapriPosition", null);
-        if (JSON.stringify(previous) !== JSON.stringify(value)) Config.setSetting("addonsV2CapriPosition", value);
+        if (!samePosition(previous, value)) Config.setSetting("addonsV2CapriPosition", value);
     }
     onPcEnabledChanged: {
         subscribe();
@@ -159,6 +195,7 @@ Scope {
     }
     onFollowEnabledChanged: awayChecks = 0
     onPerformanceModeChanged: pointer = null
+    onBodyActiveChanged: if (bodyActive) { awayChecks = 0; Qt.callLater(world.refresh); }
     onMonitorLayoutChanged: Qt.callLater(snapshot)
     onMinimizedChanged: Qt.callLater(snapshot)
     onHereChanged: sync()
@@ -171,7 +208,7 @@ Scope {
     Component.onDestruction: { if (subscribed) SysData.unsubscribe(); }
 
     Process {
-        running: world.niri
+        running: world.niri && world.bodyActive
         command: ["python3", Quickshell.env("HOME") + "/.local/share/serpantinum-addons-v2/scripts/niri_world.py"]
         stdout: SplitParser { onRead: data => {
             try {
@@ -190,8 +227,8 @@ Scope {
     Connections {
         target: Hyprland
         function onRawEvent(event) {
-            if (!world.nativeAvailable) return;
-            if (!clientsDebounce.running) clientsDebounce.start();
+            if (!world.nativeAvailable || !event) return;
+            if (world.ignoredEvents.indexOf(event.name) < 0 && !clientsDebounce.running) clientsDebounce.start();
             if (/^(monitor|workspace|focusedmon|activespecial|configreloaded|openlayer|closelayer)/.test(event.name))
                 monitorsDebounce.restart();
         }
@@ -200,20 +237,29 @@ Scope {
     Timer { id: clientsDebounce; interval: 40; onTriggered: world.refresh() }
     Timer { id: monitorsDebounce; interval: 80; onTriggered: Hyprland.refreshMonitors() }
     Connections { target: engine; function onCapriChanged() { world.attach(); } }
-    // Hyprland doesn't emit continuous geometry events while a window is dragged.
+    // Hyprland doesn't emit continuous geometry events while a window is dragged: fast while she sits on
+    // a window, much slower otherwise, and asleep with her when she is hidden (stowed, dozing, crossing).
     Timer {
-        property int ticks: 0
-        interval: world.performanceMode ? 240 : 60
-        repeat: true; running: world.nativeAvailable
-        onTriggered: {
-            const c = world.engine.capri;
-            if (++ticks % 4 === 0 || (c && c.stance === "sit" && c.perch && c.perch.id !== "taskbar"))
-                world.refresh();
-        }
+        interval: world.engine.bodyPerched ? (world.performanceMode ? 240 : 60) : (world.performanceMode ? 960 : 240)
+        repeat: true
+        running: world.nativeAvailable && world.bodyActive
+        onTriggered: world.refresh()
     }
-    Timer { interval: 1000; repeat: true; running: world.pcEnabled; onTriggered: world.samplePc() }
-    Timer { interval: 2000; repeat: true; running: world.followEnabled; onTriggered: world.follow() }
-    Timer { interval: 5000; repeat: true; running: true; onTriggered: world.savePosition() }
+    Timer {
+        interval: world.engine.bodyHidden || world.performanceMode ? 3000 : 1000
+        repeat: true; running: world.pcEnabled
+        onTriggered: world.samplePc()
+    }
+    Timer {
+        interval: 2000; repeat: true
+        running: world.followEnabled && world.bodyActive && world.engine.bodyMode !== "sleep" && world.engine.bodyMode !== "alert"
+        onTriggered: world.follow()
+    }
+    Timer {
+        interval: 5000; repeat: true
+        running: world.bodyActive && world.engine.bodyMode !== "sleep"
+        onTriggered: world.savePosition()
+    }
 
     Process {
         // Owned directly by QML: disabling Capri kills the watcher even if node is killed abruptly.
@@ -276,11 +322,10 @@ Scope {
         }
     }
     Timer {
-        interval: 100; repeat: true
-        running: world.nativeAvailable && !world.performanceMode && world.engine.capri !== null
+        interval: 200; repeat: true
+        running: world.nativeAvailable && !world.performanceMode && world.bodyActive && world.engine.bodyMode !== "sleep"
         onTriggered: {
-            const c = world.engine.capri;
-            if (c && !c.stowed && !c.dormant && c.mode !== "sleep" && !cursorSocket.connected) cursorSocket.connected = true;
+            if (!cursorSocket.connected) cursorSocket.connected = true;
         }
     }
 }

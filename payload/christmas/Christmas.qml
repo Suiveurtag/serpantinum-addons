@@ -34,7 +34,11 @@ Scope {
 
     // Areas default to on; each can be switched off from the banner. An area stays loaded a moment after the switch
     // goes off (`present`), so its lights can go out instead of vanishing; effects that start something check `enabled`.
-    function area(name: string): bool { return Config.getSetting("addonsV2ChristmasFx." + name, true) !== false; }
+    function peek(key: string, fallback: var): var {
+        if (typeof Config.peekSetting === "function") return Config.peekSetting(key, fallback);
+        return Config.getSetting(key, fallback);
+    }
+    function area(name: string): bool { return peek("addonsV2ChristmasFx." + name, true) !== false; }
     function setArea(name: string, value: bool): void { Config.setSetting("addonsV2ChristmasFx." + name, value); }
     readonly property bool system: present && area("system")
     readonly property bool network: present && area("network")
@@ -102,7 +106,7 @@ Scope {
         timeStyle: "classic", weatherStyle: "default", sysmonStyle: "wave", kbStyle: "button", wifiStyle: "button",
         btStyle: "button", volStyle: "button", batStyle: "classic", trayStyle: "default" })
 
-    function shellWanted(group: string): bool { return Config.getSetting("addonsV2ChristmasShell." + group, true) !== false; }
+    function shellWanted(group: string): bool { return peek("addonsV2ChristmasShell." + group, true) !== false; }
     // The settings a group owns: key, Christmas value, plain value.
     function shellEntries(group) {
         if (group === "decorations") return [{ key: "theme.christmasDecorations", on: true, off: false }];
@@ -114,18 +118,18 @@ Scope {
     function festiveValue(value): bool { return value === true || String(value).indexOf("christmas") === 0; }
     // What the shell shows now, whoever set it.
     function shellOn(group: string): bool {
-        if (group === "theme") return Config.getSetting("theme.activePreset", "") === "Christmas";
-        return shellEntries(group).some(entry => festiveValue(Config.getSetting(entry.key, entry.off)));
+        if (group === "theme") return peek("theme.activePreset", "") === "Christmas";
+        return shellEntries(group).some(entry => festiveValue(peek(entry.key, entry.off)));
     }
     // The settings the banner may drive, with how each stands now and the value that would bring it back.
     function shellState(group) {
         if (group === "theme") {
-            const current = Config.getSetting("theme.activePreset", "Matugen");
+            const current = peek("theme.activePreset", "Matugen");
             return [{ key: "theme", festive: current === "Christmas", plain: { activePreset: current,
-                matugen: Config.getSetting("theme.matugen", true) !== false, colors: Config.getSetting("theme.colors", null) } }];
+                matugen: peek("theme.matugen", true) !== false, colors: peek("theme.colors", null) } }];
         }
         return shellEntries(group).map(entry => {
-            const current = Config.getSetting(entry.key, entry.off);
+            const current = peek(entry.key, entry.off);
             return { key: entry.key, festive: festiveValue(current), plain: current };
         });
     }
@@ -133,14 +137,35 @@ Scope {
     // setting, so it survives the shell's own preset; `addonsV2ChristmasOff` holds what was taken off by hand while
     // the banner was on, and must not come back with it.
     property var seen: ({})
+    property string observedInputs: ""
     function remember(): void {
         const now = {};
         for (const group of shellGroups) for (const item of shellState(group)) now[item.key] = item.festive;
         seen = now;
     }
+    // Cheap signature of everything observe() reacts to, so unrelated settings changes do no work.
+    function observeInputs(): string {
+        const parts = [enabled ? "1" : "0", JSON.stringify(peek("addonsV2ChristmasBefore", {})), JSON.stringify(peek("addonsV2ChristmasOff", {}))];
+        for (const group of shellGroups) {
+            parts.push(shellWanted(group) ? "1" : "0");
+            if (group === "theme") {
+                const current = peek("theme.activePreset", "Matugen");
+                if (current !== "Christmas") parts.push(current + ":" + (peek("theme.matugen", true) !== false ? "1" : "0") + ":" + JSON.stringify(peek("theme.colors", null)));
+            } else {
+                for (const entry of shellEntries(group)) {
+                    const value = peek(entry.key, entry.off);
+                    parts.push(festiveValue(value) ? "F" : "P" + String(value));
+                }
+            }
+        }
+        return parts.join("|");
+    }
     function observe(): void {
         if (!Config.dataReady || !preset) return;
-        const stored = Config.getSetting("addonsV2ChristmasBefore", {}), storedOff = Config.getSetting("addonsV2ChristmasOff", {});
+        const inputs = observeInputs();
+        if (inputs === observedInputs) return;
+        observedInputs = inputs;
+        const stored = peek("addonsV2ChristmasBefore", {}), storedOff = peek("addonsV2ChristmasOff", {});
         const before = Object.assign({}, stored), off = Object.assign({}, storedOff), changes = {};
         for (const group of shellGroups) {
             const items = shellState(group);
@@ -158,7 +183,10 @@ Scope {
         remember();
         if (!Config.areEqual(before, stored)) changes["addonsV2ChristmasBefore"] = before;
         if (!Config.areEqual(off, storedOff)) changes["addonsV2ChristmasOff"] = off;
-        if (Object.keys(changes).length > 0) Config.updateJsonBulk(changes);
+        if (Object.keys(changes).length > 0) {
+            Config.updateJsonBulk(changes);
+            observedInputs = observeInputs();
+        }
     }
     // Deferred: writing from inside the change signal would be overwritten by the write that raised it.
     Connections {

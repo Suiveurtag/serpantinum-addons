@@ -2,8 +2,11 @@
 """Niri IPC snapshots in the geometry format shared by the addon worlds."""
 import json
 import os
+import select
+import signal
 import socket
 import sys
+import tempfile
 import time
 
 
@@ -47,6 +50,142 @@ def normalize(outputs, workspaces, windows, native=None):
     return dict(monitors=monitors, clients=clients)
 
 
+def stream_path():
+    runtime = os.environ.get('XDG_RUNTIME_DIR') or tempfile.gettempdir()
+    return os.path.join(runtime, 'serpantinum-niri-world-%d.sock' % os.getuid())
+
+
+def send_line(client, line):
+    try:
+        client.sendall((line + '\n').encode())
+        return True
+    except OSError:
+        return False
+
+
+def host(path):
+    """Broadcast snapshots to every addon consumer (Clawd, Capri); a lone consumer is the leader."""
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        server.bind(path)
+    except OSError:
+        server.close()
+        return False
+    try:
+        inode = os.stat(path).st_ino
+    except OSError:
+        inode = None
+    server.listen(4)
+    server.setblocking(False)
+    clients = []
+    previous = None
+    extended = None
+    outputs = {}
+    last_outputs = 0.
+    try:
+        while True:
+            ready, _, _ = select.select([server] + clients, [], [], 0)
+            for conn in ready:
+                if conn is server:
+                    try:
+                        client, _ = server.accept()
+                    except OSError:
+                        continue
+                    client.setblocking(False)
+                    if previous is not None and not send_line(client, previous):
+                        client.close()
+                    else:
+                        clients.append(client)
+                else:
+                    try:
+                        if not conn.recv(1, socket.MSG_PEEK):
+                            conn.close()
+                            clients.remove(conn)
+                    except OSError:
+                        conn.close()
+                        clients.remove(conn)
+            try:
+                if extended is None:
+                    try:
+                        extended = addon('capabilities').get('version') == 1
+                    except RuntimeError:
+                        extended = False
+                if time.monotonic() - last_outputs > 5 or not outputs:
+                    outputs = request('Outputs')
+                    last_outputs = time.monotonic()
+                native = addon('snapshot') if extended else {}
+                state = normalize(outputs, request('Workspaces'), native['windows'] if extended else request('Windows'), native)
+                if extended:
+                    state.update(pointer=native['pointer'], layers=native['layers'])
+                line = json.dumps(state, separators=(',', ':'))
+                if line != previous:
+                    previous = line
+                    out = (line + '\n').encode()
+                    sys.stdout.buffer.write(out)
+                    sys.stdout.buffer.flush()
+                    for client in list(clients):
+                        if not send_line(client, line):
+                            client.close()
+                            clients.remove(client)
+            except (OSError, ValueError, KeyError, RuntimeError) as error:
+                print('Niri world: ' + str(error), file=sys.stderr)
+            delay = .15 if extended else .35
+            try:
+                ready, _, _ = select.select([server], [], [], delay)
+            except OSError:
+                pass
+    finally:
+        for client in clients:
+            try:
+                client.close()
+            except OSError:
+                pass
+        server.close()
+        try:
+            if inode is None or os.stat(path).st_ino == inode:
+                os.unlink(path)
+        except OSError:
+            pass
+
+
+def follow(path):
+    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    client.settimeout(1)
+    try:
+        client.connect(path)
+    except OSError:
+        client.close()
+        return False
+    try:
+        with client:
+            client.settimeout(None)
+            with client.makefile('rb') as stream:
+                for line in stream:
+                    sys.stdout.buffer.write(line)
+                    sys.stdout.buffer.flush()
+        return True
+    except OSError:
+        return True
+
+
+def stream():
+    path = stream_path()
+    while True:
+        try:
+            if host(path):
+                return
+        except (BrokenPipeError, KeyboardInterrupt):
+            raise
+        if follow(path):
+            time.sleep(.2)
+            continue
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        time.sleep(.1)
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == 'focus':
         windows = request('Windows')
@@ -61,31 +200,10 @@ def main():
                 if 'Err' in reply:
                     raise RuntimeError(reply['Err'])
         return
-    previous = None
-    extended = None
-    outputs = {}
-    last_outputs = 0.
-    while True:
-        try:
-            if extended is None:
-                try:
-                    extended = addon('capabilities').get('version') == 1
-                except RuntimeError:
-                    extended = False
-            if time.monotonic() - last_outputs > 2 or not outputs:
-                outputs = request('Outputs')
-                last_outputs = time.monotonic()
-            native = addon('snapshot') if extended else {}
-            state = normalize(outputs, request('Workspaces'), native['windows'] if extended else request('Windows'), native)
-            if extended:
-                state.update(pointer=native['pointer'], layers=native['layers'])
-            line = json.dumps(state, separators=(',', ':'))
-            if line != previous:
-                print(line, flush=True)
-                previous = line
-        except (OSError, ValueError, KeyError, RuntimeError) as error:
-            print('Niri world: ' + str(error), file=sys.stderr)
-        time.sleep(.06 if extended else .15)
+    def terminate(signum, frame):
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, terminate)
+    stream()
 
 
 if __name__ == '__main__':

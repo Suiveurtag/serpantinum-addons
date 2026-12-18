@@ -315,10 +315,14 @@ Item {
                     title: qsTr("Decorations")
                     hint: qsTr("The addon's own effects")
                     SwitchRow {
+                        // Clawd is an addon of his own (--without-clawd): no row without him
+                        readonly property bool clawd: typeof Clawd !== "undefined"
+                        visible: clawd
                         Layout.fillWidth: true
-                        text: qsTr("Clawd's Christmas hat")
-                        on: Config.getSetting("addonsV2ChristmasClawdHat", false)
-                        onFlipped: Config.setSetting("addonsV2ChristmasClawdHat", !on)
+                        text: qsTr("Christmas Clawd")
+                        detail: qsTr("His Santa hat, festive animations, and games in Snow Hush's snow")
+                        on: clawd && Clawd.christmas
+                        onFlipped: Config.setSetting("addonsV2ClawdChristmas", !on)
                     }
                     SwitchRow {
                         Layout.fillWidth: true

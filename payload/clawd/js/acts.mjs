@@ -3,14 +3,15 @@
 // { clip, go: { min, max, v: [calm, normal, active] } } a loop clip while he walks min..max px across the floor at v px/s (the strips
 // face right: the pet mirrors them going left).
 // book..nap are the short ones, reproduced from reference videos; camping chains four of them; cook..sweep are little stories of
-// 40 to 100 s drawn by scripts/clawd/activities/.
+// 40 to 100 s drawn by scripts/clawd/activities/; tree and snowman are Christmas ones (state.christmas: Clawd.christmas).
 export const NAMES = ['book', 'joy', 'bike', 'carry', 'broom', 'row', 'fish', 'campfire', 'binoc', 'photo', 'nap',
-                      'camping', 'cook', 'game', 'garden', 'paint', 'guitar', 'gym', 'tower', 'knit', 'movie', 'stars', 'zen', 'sweep'];
+                      'camping', 'cook', 'game', 'garden', 'paint', 'guitar', 'gym', 'tower', 'knit', 'movie', 'stars', 'zen', 'sweep', 'tree', 'snowman'];
 const WEIGHT = { book: 2, joy: 1.5, bike: 1, carry: 1, broom: 1, row: 1, fish: 1.5, campfire: 0.5, binoc: 0.5, photo: 0.5, nap: 0.5,
-                 camping: 2.5, cook: 3, game: 3, garden: 3, paint: 3, guitar: 3, gym: 3, tower: 3, knit: 3, movie: 3, stars: 4, zen: 3, sweep: 2.5 };
+                 camping: 2.5, cook: 3, game: 3, garden: 3, paint: 3, guitar: 3, gym: 3, tower: 3, knit: 3, movie: 3, stars: 4, zen: 3, sweep: 2.5, tree: 5, snowman: 5 };
 const OUTSIDE = ['bike', 'carry', 'broom', 'row', 'fish', 'campfire', 'binoc', 'photo', 'nap', 'camping', 'garden', 'stars'];  // not in the rain or the snow
 const DAYLIGHT = ['binoc', 'photo', 'garden'];
 const QUIET = ['book', 'joy', 'nap', 'guitar', 'knit', 'movie', 'stars', 'zen'];  // all he has the energy for when he is tired
+const CHRISTMAS = ['tree', 'snowman'];  // only at Christmas; the snowman out in the snow, not in the rain
 const GAP = { calm: [60000, 150000], normal: [20000, 55000], active: [8000, 25000] };
 
 const between = (rnd, a, b) => Math.round(a + rnd() * (b - a));
@@ -82,12 +83,18 @@ export function plan(name, rnd) {
       const go = () => ({ clip: 'sweep_go', go: { min: 180, max: 420, v: [25, 45, 70] } });
       return [once('sweep_in'), go(), once('sweep_rest'), go(), once('sweep_sneeze'), go(), once('sweep_dance'), go(), once('sweep_out')];
     }
+    case 'tree':     // the baubles, red, gold, blue, the garland, the star, then he sits and looks at it lit up
+      return [once('tree_in'), once('tree_hang_1'), once('tree_hang_2'), once('tree_hang_3'), once('tree_garland'), once('tree_star'), hold('tree_admire', 12000, 20000), once('tree_out')];
+    case 'snowman':
+      return [once('snowman_in'), once('snowman_roll'), once('snowman_stack'), once('snowman_face'), hold('snowman_admire', 10000, 18000), once('snowman_out')];
     default: return [];
   }
 }
 
-// Whether he would do it right now; state = { mood, sleepy, night }: his lasting mood (see ClawdPet.qml), his nap is near, it is dark outside.
+// Whether he would do it right now; state = { mood, sleepy, night, christmas }: his lasting mood (see ClawdPet.qml), his nap is near, it is
+// dark outside, it is Christmas for him.
 export function suits(name, state) {
+  if (CHRISTMAS.indexOf(name) >= 0 && (!state.christmas || name === 'snowman' && state.mood === 'rain')) return false;
   if ((state.mood === 'rain' || state.mood === 'snow') && OUTSIDE.indexOf(name) >= 0) return false;
   if ((state.mood === 'drowsy' || state.mood === 'exhausted' || state.sleepy) && QUIET.indexOf(name) < 0) return false;
   return state.night ? DAYLIGHT.indexOf(name) < 0 : name !== 'stars';

@@ -15,10 +15,21 @@
 
 import { SPRITE } from './sprite.mjs';
 import { ACTS, NEUTRAL, Player } from './acting.mjs';
-import { sleep, rand, pick, clamp, lerp, ease, tween, reducedMotion, today, performance, requestAnimationFrame, setTimeout, co, storage } from './util.mjs';
+import { sleep, rand, pick, clamp, lerp, ease, tween, reducedMotion, today, performance, setTimeout, clearTimeout, co, storage } from './util.mjs';
 
 const ON_TWOS = 1000 / 12;
 const ON_ONES = 1000 / 24;
+
+function sameWins(a, b) {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i], y = b[i];
+    if (x === y) continue;
+    if (!x || !y || x.id !== y.id || x.x !== y.x || x.y !== y.y || x.w !== y.w || x.h !== y.h || x.max !== y.max) return false;
+  }
+  return true;
+}
 const ASLEEP = 1000 / 6;
 const SLEEP_AFTER = 10 * 60 * 1000;
 const DOZE_AFTER = 20 * 1000; // asleep this long, she comes apart down to her mask
@@ -127,8 +138,9 @@ export class Capri {
     this.hull = buildHull();
     this.setScale(this.scale);
     this.down = null;
+    this.loopTimer = null;
     this.loop = this.loop.bind(this);
-    requestAnimationFrame(this.loop);
+    this.startLoop(0);
   }
 
   // ---------- geometry ----------
@@ -323,6 +335,8 @@ export class Capri {
   // ---------- windows ----------
 
   setWindows(data) {
+    const prev = this.windows;
+    if (prev && prev.fg === data.fg && sameWins(prev.wins, data.wins)) return;
     this.windows = data;
     if (this.stance !== 'sit' || this.busy || this.dragging) return;
     const win = this.perchWin(this.perch.id);
@@ -402,12 +416,30 @@ export class Capri {
     return this.mode === 'sleep' ? ASLEEP : ON_TWOS;
   }
 
+  startLoop(delay = 0) {
+    if (this.loopTimer || this.hidden) return;
+    this.loopTimer = setTimeout(() => {
+      this.loopTimer = null;
+      this.loop(performance.now());
+    }, Math.max(0, delay));
+  }
+
+  stopLoop() {
+    if (!this.loopTimer) return;
+    clearTimeout(this.loopTimer);
+    this.loopTimer = null;
+  }
+
   loop(now) {
-    requestAnimationFrame(this.loop);
     if (this.hidden) return;
-    if (now - this.lastDraw < this.interval() - 1) return;
+    const interval = this.interval();
+    if (now - this.lastDraw < interval - 1) {
+      this.startLoop(interval - (now - this.lastDraw));
+      return;
+    }
     this.drawFrame(now);
     this.behave(now);
+    if (!this.hidden) this.startLoop(this.interval() - (performance.now() - this.lastDraw));
   }
 
   drawFrame(now = performance.now()) {
@@ -606,6 +638,7 @@ export class Capri {
   setStance(stance, { perch = null, peekSide = null, dir = 0 } = {}) {
     this.stance = stance;
     this.perch = perch;
+    this.host.perched?.(stance === 'sit' && !!perch && perch.id !== 'taskbar');
     this.peekSide = peekSide;
     this.p.sit = stance === 'sit' ? 1 : 0;
     if (!SPUN.has(stance)) this.spin = 0;
@@ -641,6 +674,7 @@ export class Capri {
     if (this.mode === mode) return;
     const prev = this.mode;
     this.mode = mode;
+    this.host.mode?.(mode);
     if (mode === 'sleep') this.sleptAt = now;
     this.onMode?.(mode, prev);
     if (this.stance === 'stand') this.base = this.restBase();
@@ -1247,6 +1281,7 @@ export class Capri {
     this.stowed = true;
     this.stowing = false;
     this.hidden = true;
+    this.stopLoop();
     this.host.setHidden(true);
     this.onStow?.();
     this.busy = false;
@@ -1258,6 +1293,7 @@ export class Capri {
   stowNow() {
     this.stowed = true;
     this.hidden = true;
+    this.stopLoop();
     this.host.setHidden(true);
     this.p.alpha = 0;
     this.onTeleport?.('start');
@@ -1284,6 +1320,7 @@ export class Capri {
     this.setStance('stand'); // no ledge to fall off while she's away
     Object.assign(this.p, { alpha: 0, dissolve: 0, glitch: 0 });
     this.hidden = true;
+    this.stopLoop();
     this.host.setHidden(true);
     this.dormant = true;
     this.onDoze?.('start', h);
@@ -1305,6 +1342,7 @@ export class Capri {
     this.onDoze?.('end');
     this.hidden = false;
     this.host.setHidden(false);
+    this.startLoop();
     Object.assign(this.p, { alpha: 0, collapse: 0.6, dissolve: 0.5, glitch: 0, split: 0, sparkle: 1 });
     const win = this.dozedOn && this.perchWin(this.dozedOn.id);
     if (win && this.canSit(win) && !this.covered(win, win.x + this.dozedOn.dx)) {
@@ -1327,6 +1365,7 @@ export class Capri {
     this.onUnstow?.();
     this.hidden = false;
     this.host.setHidden(false);
+    this.startLoop();
     if (this.mode === 'sleep') this.setMode('idle');
     this.lastActivity = performance.now();
     Object.assign(this.p, { alpha: 0, collapse: 1, dissolve: 0.5, glitch: 0, split: 0 });
@@ -1742,6 +1781,8 @@ export class Capri {
   setHidden(hidden) {
     this.hidden = hidden;
     this.host.setHidden(hidden);
+    if (hidden) this.stopLoop();
+    else this.startLoop();
   }
 
   // ---------- pointer ----------

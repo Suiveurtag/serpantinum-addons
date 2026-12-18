@@ -3,10 +3,83 @@ Required Notice: Copyright 2026 Mykhailo Bezruchko (https://github.com/mbezruchk
 License: PolyForm Noncommercial 1.0.0 (https://polyformproject.org/licenses/noncommercial/1.0.0)
 
 diff --git a/core/src/simulation.rs b/core/src/simulation.rs
-index 95bcfad..4df2ca7 100644
+index 95bcfad..5456db0 100644
 --- a/core/src/simulation.rs
 +++ b/core/src/simulation.rs
-@@ -1444,7 +1444,11 @@ impl SnowSimulation {
+@@ -15,6 +15,7 @@ mod picture;
+ mod pumpkins;
+ mod rain;
+ mod tree;
++mod visitor;
+ 
+ pub use fight::Arrival;
+ pub use fireworks::{Fireworks, Flash, Shell, Spark};
+@@ -24,6 +25,7 @@ pub use picture::DEEPEST as PICTURE_DEEPEST;
+ use picture::Picture;
+ use pumpkins::Pumpkins;
+ use rain::Rain;
++pub use visitor::{Footing, Visitor};
+ pub use tree::{
+     BOUGH_SEGMENTS, Bauble, Bough, Bulb, CELL_COUNT, HandPhase, Present, TREE_EXTENT, TREE_HEIGHT, Tree, TreeBulb, TreeDrawing, TreePiece,
+     cell_along, profile, spark_pieces,
+@@ -539,6 +541,8 @@ pub struct SnowSimulation {
+     picture_cleared: bool,
+     /// Snowballs thrown into the wallpaper's picture, and whether a snowman in it keeps the snow going.
+     fight: fight::Fight,
++    /// Serpantinum's Clawd, walking in the snow, and the snowballs he throws at the screen.
++    visit: visitor::Visit,
+ }
+ 
+ /// Where the New Year's tree stands, its trunk this far from the left edge of the screen.
+@@ -594,6 +598,7 @@ impl SnowSimulation {
+             picture_depth: true,
+             picture_cleared: false,
+             fight: fight::Fight::default(),
++            visit: visitor::Visit::default(),
+             air: Air {
+                 flakes: Vec::new(),
+                 grains: Vec::new(),
+@@ -784,6 +789,7 @@ impl SnowSimulation {
+             + self.haunting.sprite_count()
+             + self.rain.sprite_count()
+             + self.fight.sprite_count()
++            + self.visit.sprite_count()
+             + self.layers.iter().map(|layer| layer.spray.len() + layer.film.len()).sum::<usize>()
+     }
+ 
+@@ -874,6 +880,7 @@ impl SnowSimulation {
+             self.air.carry(ledge, dt);
+         }
+         self.track_cursor(cursor, dt);
++        self.tread(dt);
+         for (li, ledge) in self.layers.iter_mut().enumerate().skip(1) {
+             self.air.confine(ledge, li, self.width, self.walls);
+         }
+@@ -887,6 +894,7 @@ impl SnowSimulation {
+         self.tend_glass(dt);
+         self.haunt(dt);
+         self.fly_picture_balls(dt);
++        self.fly_visitor_balls(dt);
+         self.settle(dt);
+         self.tend_picture(dt);
+         self.tend_leaves(dt);
+@@ -922,6 +930,7 @@ impl SnowSimulation {
+             || air.gust.is_some()
+             || self.haunting.pushing(air.clock)
+             || self.fight.sprite_count() > 0
++            || self.visit.pushing(air.clock)
+             || self.fireworks.as_ref().is_some_and(|fireworks| !fireworks.is_empty());
+         // The steady trickle off window corners is a few tiny grains at a time; they read fine at the calm rate.
+         let flying = air.grains.len() > 24 || air.clock < self.scattered_until || air.slide_wind.abs() > 20.0;
+@@ -1091,6 +1100,7 @@ impl SnowSimulation {
+             count += 1;
+         }
+         count += self.write_fight(&mut buffer[count..]);
++        count += self.write_visitor(&mut buffer[count..]);
+         count + self.write_haunting(&mut buffer[count..])
+     }
+ 
+@@ -1444,7 +1454,11 @@ impl SnowSimulation {
                  flake.position.x -= self.width + 60.0;
              }
  
@@ -19,7 +92,7 @@ index 95bcfad..4df2ca7 100644
                  && self.accumulates
                  && flake.blown == 0.0
                  && flake.kind == Mode::Snow
-@@ -1459,6 +1463,7 @@ impl SnowSimulation {
+@@ -1459,6 +1473,7 @@ impl SnowSimulation {
              // miss the surface it is coming down to.
              if (i.wrapping_add(self.picture.turn)) & 3 == 0
                  && flake.settles
@@ -27,7 +100,7 @@ index 95bcfad..4df2ca7 100644
                  && self.picture_depth
                  && flake.blown == 0.0
                  && flake.kind == Mode::Snow
-@@ -1469,9 +1474,10 @@ impl SnowSimulation {
+@@ -1469,9 +1484,10 @@ impl SnowSimulation {
              }
              if flake.settles && (self.accumulates || flake.rain()) && flake.blown == 0.0 {
                  let ground = self.ground_settles || flake.rain();
@@ -40,6 +113,630 @@ index 95bcfad..4df2ca7 100644
                      && flake.leaf <= 0.0
                      && self.lands_on_borrowed(hit, flake.position.x, previous_y, flake.position.y, flake.size * flake.size * DEPOSITION * flake.mass)
                  {
+diff --git a/core/src/simulation/visitor.rs b/core/src/simulation/visitor.rs
+new file mode 100644
+index 0000000..34f696a
+--- /dev/null
++++ b/core/src/simulation/visitor.rs
+@@ -0,0 +1,618 @@
++//! Clawd, Serpantinum's little desktop pet, out in the snow. The shell says where his feet are at every frame: he treads
++//! the snow under them down, sinking into what is fresh and leaving a trodden trail behind, kicks some up and pushes some
++//! ahead as he goes. He lands in it with a burst of powder, presses a shape into it lying down, scoops some up, and
++//! throws it back as a snowball, onto the drifts or at the screen. The snow tells back how deep it lies under him and
++//! how far down he stands in it.
++
++use std::collections::HashMap;
++use std::f32::consts::PI;
++
++use super::{COLUMN_WIDTH, Grain, MAX_GRAINS, MAX_MOTES, Mode, SnowSimulation, Sprite, WindowId};
++use crate::geometry::{V2, smoothstep};
++use crate::layer::Blend;
++
++/// How far from the edge under his feet a layer's bed may be and still be what he stands on.
++const REACH: f32 = 8.0;
++/// Of how far he sinks into a column, the share its surface goes down too: the trench his trail leaves.
++const TRENCH: f32 = 0.4;
++/// Of the snow his feet put out of the way, the share that isn't packed down under them: it flies up or heaps up.
++const LOOSE: f32 = 0.35;
++/// How much fresh snow has to come down on a column he trod before he treads it again.
++const FRESH: f32 = 2.0;
++/// How long the snow keeps the faster pace after he last moved some of it, in seconds.
++const STIRRING: f64 = 0.4;
++/// How far out of the snow under his feet he looks for the deepest drift along the ground.
++const DRIFT_EVERY: f64 = 0.5;
++
++/// Where Clawd is, as the shell says, in overlay coordinates.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct Visitor {
++    /// The middle of his feet along the overlay, and the level of the edge he stands on; in the air, his feet's.
++    pub position: V2,
++    /// How wide his feet are.
++    pub width: f32,
++    /// He stands on something: its snow bears him, and he treads it.
++    pub grounded: bool,
++    /// How much of the fresh snow under him gives way, from 0, standing on top of it, to 1, sinking to its bottom.
++    pub give: f32,
++    /// How far down into it he may go at most.
++    pub sink: f32,
++}
++
++/// How the snow lies under Clawd, up from the edge he stands on.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub struct Footing {
++    /// Whether he stands on snow at all: the ground's or a window's.
++    pub on_snow: bool,
++    /// The snow's surface over his feet' width, and the trodden snow his feet rest on.
++    pub surface: f32,
++    pub feet: f32,
++    /// The deepest snow along the ground: where, and how deep.
++    pub drift: V2,
++}
++
++/// A snowball he throws at the screen: it grows as it comes, then bursts against the glass.
++#[derive(Clone, Copy)]
++struct GlassBall {
++    from: V2,
++    to: V2,
++    age: f32,
++    flight: f32,
++    size: f32,
++}
++
++#[derive(Default)]
++pub(super) struct Visit {
++    visitor: Option<Visitor>,
++    /// For each layer he has walked on, the surface he left each column at when he last trod it; below zero where
++    /// he never did.
++    trod: HashMap<WindowId, Vec<f32>>,
++    last_x: Option<f32>,
++    /// How fast he goes along, smoothed.
++    velocity: f32,
++    footing: Footing,
++    drift_at: f64,
++    stirred_at: f64,
++    balls: Vec<GlassBall>,
++}
++
++impl Visit {
++    pub(super) fn sprite_count(&self) -> usize {
++        self.balls.len()
++    }
++
++    pub(super) fn pushing(&self, clock: f64) -> bool {
++        !self.balls.is_empty() || clock - self.stirred_at < STIRRING
++    }
++}
++
++impl SnowSimulation {
++    /// Clawd is somewhere on this display, or not.
++    pub fn set_visitor(&mut self, visitor: Option<Visitor>) {
++        if visitor.is_none() {
++            self.visit.last_x = None;
++            self.visit.velocity = 0.0;
++            self.visit.footing = Footing::default();
++        }
++        self.visit.visitor = visitor;
++    }
++
++    pub fn visitor(&self) -> Option<Visitor> {
++        self.visit.visitor
++    }
++
++    /// How the snow lies under him, as of the last step.
++    pub fn footing(&self) -> Option<Footing> {
++        self.visit.visitor.map(|_| self.visit.footing)
++    }
++
++    /// How hard snow falls, 0 to 1: none while only leaves, petals or rain come down.
++    pub fn snowing(&self) -> f32 {
++        if self.air.modes.contains(&Mode::Snow) { self.intensity / self.air.modes.len() as f32 } else { 0.0 }
++    }
++
++    /// The layer of what stands at `at`: the ground, or the window whose top edge it is on.
++    fn support(&self, at: V2) -> Option<usize> {
++        let mut found = None;
++        let mut nearest = REACH;
++        for (li, layer) in self.layers.iter().enumerate() {
++            let i = if li == 0 { Some(layer.clamped_index(at.x)) } else { layer.index(at.x) };
++            let Some(i) = i else { continue };
++            let off = (layer.floor(i) - at.y).abs();
++            if off <= nearest {
++                nearest = off;
++                found = Some(li);
++            }
++        }
++        found
++    }
++
++    /// Columns of a layer within `half` of `x`.
++    fn columns(&self, li: usize, x: f32, half: f32) -> Option<(usize, usize)> {
++        let layer = &self.layers[li];
++        let base = layer.base().x;
++        let lower = (((x - half - base) / COLUMN_WIDTH).floor() as i64).max(0);
++        let upper = (((x + half - base) / COLUMN_WIDTH).floor() as i64).min(layer.count() as i64 - 1);
++        (lower <= upper).then_some((lower as usize, upper as usize))
++    }
++
++    fn hold_layer(&mut self, li: usize) {
++        if !self.air.held_layers.contains(&li) {
++            self.air.held_layers.push(li);
++        }
++    }
++
++    fn stirred(&mut self) {
++        self.visit.stirred_at = self.air.clock;
++        self.air.heights_changed = true;
++    }
++
++    /// His feet tread the snow under them, at every step of the snow: fresh snow gives way under him, down to the
++    /// trodden snow that bears him, and the trench he leaves keeps its walls while he stands in it.
++    pub(super) fn tread(&mut self, dt: f32) {
++        let Some(visitor) = self.visit.visitor else { return };
++        let moved = match self.visit.last_x {
++            Some(x) if dt > 0.0 => ((visitor.position.x - x) / dt).clamp(-1500.0, 1500.0),
++            _ => 0.0,
++        };
++        self.visit.last_x = Some(visitor.position.x);
++        self.visit.velocity += (moved - self.visit.velocity) * (dt * 12.0).min(1.0);
++        if self.air.clock - self.visit.drift_at > DRIFT_EVERY {
++            self.visit.drift_at = self.air.clock;
++            self.visit.footing.drift = self.deepest();
++        }
++        let footing = if visitor.grounded { self.support(visitor.position) } else { None };
++        let Some(li) = footing else {
++            self.visit.footing = Footing { drift: self.visit.footing.drift, ..Footing::default() };
++            return;
++        };
++        let settles = li > 0 || self.ground_settles;
++        let Some((lower, upper)) = self.columns(li, visitor.position.x, visitor.width * 0.5) else {
++            self.visit.footing = Footing { drift: self.visit.footing.drift, ..Footing::default() };
++            return;
++        };
++        let id = self.ids[li];
++        let layer = &mut self.layers[li];
++        let trod = self.visit.trod.entry(id).or_default();
++        if trod.len() != layer.count() {
++            *trod = vec![-1.0; layer.count()];
++        }
++        let mut pushed = 0.0;
++        let (mut surface, mut feet, mut counted) = (0.0, 0.0, 0.0);
++        for i in lower..=upper {
++            if !layer.visible[i] {
++                continue;
++            }
++            let h = layer.heights[i];
++            let bearing = layer.packed[i].min(h);
++            if trod[i] < 0.0 || h > trod[i] + FRESH {
++                let sink = ((h - bearing) * visitor.give).min(visitor.sink).max(0.0);
++                if sink > 0.01 {
++                    let lowered = sink * TRENCH;
++                    layer.set(i, h - lowered);
++                    layer.packed[i] = bearing.max(h - sink).min(layer.heights[i]);
++                    pushed += lowered * COLUMN_WIDTH;
++                }
++                trod[i] = layer.heights[i];
++            } else if bearing < h - visitor.sink - 0.5 {
++                // Coming up out of a deeper hole: the snow under him packs down as he climbs.
++                layer.packed[i] = h - visitor.sink;
++            }
++            layer.hold(i);
++            surface += layer.heights[i];
++            feet += layer.packed[i].min(layer.heights[i]);
++            counted += 1.0;
++        }
++        if counted > 0.0 {
++            surface /= counted;
++            feet /= counted;
++        }
++        self.visit.footing = Footing { on_snow: settles, surface, feet, drift: self.visit.footing.drift };
++        self.hold_layer(li);
++        if pushed > 0.05 {
++            self.push_aside(li, visitor, pushed);
++        }
++    }
++
++    /// The snow a step puts out of the way: most packs down under his feet; going along, some flies up behind his heels
++    /// and the rest heaps up ahead of him, a bow wave he wades into; standing, it goes up round his feet.
++    fn push_aside(&mut self, li: usize, visitor: Visitor, trodden: f32) {
++        self.stirred();
++        let area = trodden * LOOSE;
++        let velocity = self.visit.velocity;
++        let half = visitor.width * 0.5;
++        let x = visitor.position.x;
++        let layer = &mut self.layers[li];
++        let top = layer.index(x).map_or(visitor.position.y, |i| layer.surface(i));
++        if velocity.abs() > 30.0 {
++            let ahead = velocity.signum();
++            let kicked = area * (0.3 + 0.6 * smoothstep(30.0, 260.0, velocity.abs()));
++            let heaped = area - kicked;
++            let at = x + ahead * (half + COLUMN_WIDTH * 3.0);
++            let missed = layer.deposit(heaped, at, true, Blend::SNOW);
++            self.air.drop_past(layer, missed, at, velocity * 0.5, Blend::SNOW);
++            let heel = V2::new(x - ahead * half * 0.6, top + 1.0);
++            let throw = V2::new(-ahead * (40.0 + velocity.abs() * 0.4), 140.0 + velocity.abs() * 0.5);
++            self.air.release(kicked, Blend::SNOW, 0.0, heel, throw, V2::new(half * 0.3, 2.0), 0.7);
++        } else {
++            for side in [-1.0, 1.0] {
++                let at = x + side * (half + COLUMN_WIDTH * 4.0);
++                let missed = layer.deposit(area * 0.5, at, true, Blend::SNOW);
++                self.air.drop_past(layer, missed, at, side * 20.0, Blend::SNOW);
++            }
++        }
++    }
++
++    /// The deepest snow along the ground, where it is and how deep, or nothing below a dusting.
++    fn deepest(&self) -> V2 {
++        let ground = &self.layers[0];
++        let mut best = V2::ZERO;
++        for i in 0..ground.count() {
++            if ground.visible[i] && ground.heights[i] > best.y {
++                best = V2::new(ground.center_x(i), ground.heights[i]);
++            }
++        }
++        if best.y < 1.0 { V2::ZERO } else { best }
++    }
++
++    /// He comes down into the snow at `at`, `force` hard from 0 to 1 or more: a crater opens round him, its snow
++    /// flies up and out and comes down again, a puff of powder rises.
++    pub fn visitor_land(&mut self, at: V2, width: f32, force: f32) {
++        let force = force.clamp(0.0, 1.6);
++        let Some(li) = self.support(at) else { return };
++        if li == 0 && !self.ground_settles {
++            return;
++        }
++        let half = width * 0.75;
++        let Some((lower, upper)) = self.columns(li, at.x, half) else { return };
++        let layer = &mut self.layers[li];
++        let mut thrown = [0.0f32; 2];
++        let mut top = 0.0f32;
++        for i in lower..=upper {
++            if !layer.visible[i] {
++                continue;
++            }
++            let h = layer.heights[i];
++            top = top.max(h);
++            let along = (layer.center_x(i) - at.x) / half;
++            let share = (0.45 * force).min(0.7) * (1.0 - along * along).max(0.0);
++            let taken = h * share;
++            if taken <= 0.01 {
++                continue;
++            }
++            layer.set(i, h - taken);
++            thrown[usize::from(along > 0.0)] += taken * COLUMN_WIDTH;
++        }
++        let ground = at.y + top;
++        for (side, area) in [(-1.0, thrown[0]), (1.0, thrown[1])] {
++            if area <= 0.05 {
++                continue;
++            }
++            let from = V2::new(at.x + side * half * 0.5, ground);
++            let velocity = V2::new(side * (90.0 + 200.0 * force), 220.0 + 380.0 * force);
++            self.air.release(area * 0.75, Blend::SNOW, 0.0, from, velocity, V2::new(half * 0.3, 3.0), 0.8);
++            if area * 0.25 > 4.0 {
++                self.air.throw_lump(area * 0.25, from, velocity * 0.8);
++            }
++        }
++        if top > 0.5 {
++            self.air.powder(V2::new(at.x, ground), width * 0.8, 0.4 + 0.6 * force.min(1.0));
++        }
++        self.hold_layer(li);
++        self.stirred();
++    }
++
++    /// Lying or sitting down in the snow, he presses his shape into it: the snow under `width` around `at` goes down by
++    /// up to `depth`, most deeply in the middle, and heaps up along both rims.
++    pub fn visitor_press(&mut self, at: V2, width: f32, depth: f32) {
++        let Some(li) = self.support(at) else { return };
++        let half = width * 0.5;
++        let Some((lower, upper)) = self.columns(li, at.x, half) else { return };
++        let layer = &mut self.layers[li];
++        let mut moved = [0.0f32; 2];
++        for i in lower..=upper {
++            if !layer.visible[i] {
++                continue;
++            }
++            let along = (layer.center_x(i) - at.x) / half;
++            let shape = 1.0 - along.abs().powi(4);
++            let h = layer.heights[i];
++            let pressed = (depth * shape).min(h * 0.85);
++            if pressed <= 0.01 {
++                continue;
++            }
++            layer.set(i, h - pressed);
++            moved[usize::from(along > 0.0)] += pressed * COLUMN_WIDTH * 0.5;
++        }
++        for (side, area) in [(-1.0, moved[0]), (1.0, moved[1])] {
++            if area > 0.01 {
++                let rim = at.x + side * (half + COLUMN_WIDTH);
++                let missed = layer.deposit(area, rim, true, Blend::SNOW);
++                self.air.drop_past(layer, missed, rim, 0.0, Blend::SNOW);
++            }
++        }
++        self.hold_layer(li);
++        self.stirred();
++    }
++
++    /// He digs into the snow at `at` and flings what he takes: up to `area` comes off the drift round there and flies
++    /// off at `velocity`, as a spray. Returns how much there was.
++    pub fn visitor_kick(&mut self, at: V2, velocity: V2, area: f32) -> f32 {
++        let taken = self.scoop(at, area, 6.0);
++        if taken > 0.05 {
++            let Some(li) = self.support(at) else { return taken };
++            let layer = &self.layers[li];
++            let top = layer.index(at.x).map_or(at.y, |i| layer.surface(i));
++            self.air.release(taken, Blend::SNOW, 0.0, V2::new(at.x, top + 1.0), velocity, V2::new(3.0, 2.0), 0.6);
++            self.stirred();
++        }
++        taken
++    }
++
++    /// He scoops up snow at `at`, up to `area`, to make a snowball of; a few crumbs fall off his paws. Returns how much
++    /// he got.
++    pub fn visitor_scoop(&mut self, at: V2, area: f32) -> f32 {
++        let taken = self.scoop(at, area, 7.0);
++        if taken > 0.5 {
++            let crumbs = (taken * 0.08).min(3.0);
++            self.air.release(crumbs, Blend::SNOW, 0.0, at + V2::new(0.0, 4.0), V2::new(0.0, 40.0), V2::new(4.0, 2.0), 0.6);
++            self.stirred();
++        }
++        taken
++    }
++
++    fn scoop(&mut self, at: V2, area: f32, half: f32) -> f32 {
++        let Some(li) = self.support(at) else { return 0.0 };
++        let Some((lower, upper)) = self.columns(li, at.x, half) else { return 0.0 };
++        let layer = &mut self.layers[li];
++        let wanted = area / COLUMN_WIDTH / (upper - lower + 1) as f32;
++        let mut taken = 0.0;
++        for i in lower..=upper {
++            if layer.visible[i] {
++                let h = layer.heights[i];
++                let off = wanted.min(h);
++                layer.set(i, h - off);
++                taken += off * COLUMN_WIDTH;
++            }
++        }
++        if taken > 0.0 {
++            self.hold_layer(li);
++        }
++        taken
++    }
++
++    /// Snow comes off him as he shakes himself: `area` of it from round `at`, his head, flying out both ways.
++    pub fn visitor_shake(&mut self, at: V2, width: f32, area: f32) {
++        if area <= 0.05 {
++            return;
++        }
++        for side in [-1.0, 1.0] {
++            let velocity = V2::new(side * 160.0, 120.0);
++            self.air.release(area * 0.5, Blend::SNOW, 0.0, at + V2::new(side * width * 0.25, 0.0), velocity, V2::new(width * 0.25, 3.0), 0.8);
++        }
++        self.air.powder(at, width * 0.6, 0.35);
++        self.stirred();
++    }
++
++    /// A snowball from his paw at `from`, `size` across, thrown at `velocity`: it flies as a lump and bursts where it
++    /// comes down, in a drift, on a window or in the New Year's fir.
++    pub fn visitor_throw(&mut self, from: V2, velocity: V2, size: f32) {
++        if self.air.grains.len() >= MAX_GRAINS {
++            return;
++        }
++        let size = size.clamp(3.0, 14.0);
++        let seed = self.air.random.range(0.001, 1.0);
++        self.air.grains.push(Grain {
++            position: from,
++            velocity,
++            area: size * size * 0.8,
++            size,
++            lump: 1.0,
++            blown: false,
++            seed,
++            bulk: false,
++            kind: Mode::Snow,
++        });
++        self.stirred();
++    }
++
++    /// A snowball from his paw at `from`, `size` across, thrown at the screen: it grows as it comes and bursts against
++    /// the glass at `to` after `flight` seconds, the snow clinging there a moment.
++    pub fn visitor_throw_at_screen(&mut self, from: V2, to: V2, flight: f32, size: f32) {
++        self.visit.balls.push(GlassBall { from, to, age: 0.0, flight: flight.clamp(0.2, 2.0), size: size.clamp(3.0, 14.0) });
++        self.stirred();
++    }
++
++    /// Snowballs thrown at the screen fly on and burst.
++    pub(super) fn fly_visitor_balls(&mut self, dt: f32) {
++        let mut i = self.visit.balls.len();
++        while i > 0 {
++            i -= 1;
++            self.visit.balls[i].age += dt;
++            if self.visit.balls[i].age >= self.visit.balls[i].flight {
++                let ball = self.visit.balls.remove(i);
++                self.shatter(ball.to, 0.45, false);
++                self.visit.stirred_at = self.air.clock;
++            }
++        }
++    }
++
++    pub(super) fn write_visitor(&self, buffer: &mut [Sprite]) -> usize {
++        let mut count = 0;
++        for (slot, ball) in buffer.iter_mut().zip(&self.visit.balls) {
++            let t = (ball.age / ball.flight).min(1.0);
++            let rise = 40.0 + 80.0 * ball.flight;
++            let position = ball.from + (ball.to - ball.from) * (1.0 - (1.0 - t).powi(2)) + V2::new(0.0, (t * PI).sin() * rise);
++            let size = ball.size + (70.0 - ball.size) * t * t;
++            *slot = Sprite { position, size, alpha: 1.0, soft: 0.12, tint: [1.0; 3], ..Sprite::default() };
++            count += 1;
++        }
++        count
++    }
++
++    /// Powder rises where something of his breaks the surface, without moving any snow: a step out of a drift.
++    pub fn visitor_puff(&mut self, at: V2, width: f32, force: f32) {
++        if self.air.motes.len() < MAX_MOTES {
++            self.air.powder(at, width, force.clamp(0.1, 1.0));
++            self.stirred();
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const DT: f32 = 1.0 / 60.0;
++    const AWAY: V2 = V2::new(-10_000.0, -10_000.0);
++
++    fn snowed(depth: f32) -> SnowSimulation {
++        let mut simulation = SnowSimulation::new(800.0, 600.0, 0.0);
++        simulation.thaws = false;
++        let ground = &mut simulation.layers[0];
++        for i in 0..ground.count() {
++            ground.heights[i] = depth;
++        }
++        ground.refresh_top();
++        simulation
++    }
++
++    fn clawd(x: f32) -> Visitor {
++        Visitor { position: V2::new(x, 0.0), width: 48.0, grounded: true, give: 0.6, sink: 16.0 }
++    }
++
++    fn area(simulation: &SnowSimulation) -> f32 {
++        let grains: f32 = simulation.air.grains.iter().map(|grain| grain.area).sum();
++        simulation.layers[0].heights.iter().sum::<f32>() * COLUMN_WIDTH + grains
++    }
++
++    #[test]
++    fn he_sinks_into_fresh_snow_and_stands_in_his_own_footprints() {
++        let mut simulation = snowed(30.0);
++        simulation.set_visitor(Some(clawd(400.0)));
++        simulation.step(DT, AWAY);
++        let first = simulation.footing().unwrap();
++        assert!(first.on_snow);
++        assert!((first.feet - 14.0).abs() < 0.5, "feet {}", first.feet);
++        assert!(first.surface > first.feet + 8.0 && first.surface < 30.0, "surface {}", first.surface);
++        for _ in 0..120 {
++            simulation.step(DT, AWAY);
++        }
++        let later = simulation.footing().unwrap();
++        assert!((later.feet - first.feet).abs() < 0.6, "he kept sinking: {} then {}", first.feet, later.feet);
++        assert!(later.surface > later.feet + 6.0, "the walls slumped in: {later:?}");
++    }
++
++    #[test]
++    fn walking_leaves_a_trodden_trail_packed_down() {
++        let mut simulation = snowed(24.0);
++        let before = area(&simulation);
++        for step in 0..180 {
++            simulation.set_visitor(Some(clawd(200.0 + step as f32 * 2.0)));
++            simulation.step(DT, AWAY);
++        }
++        simulation.set_visitor(None);
++        for _ in 0..600 {
++            simulation.step(DT, AWAY);
++        }
++        let ground = &simulation.layers[0];
++        let trail = ground.heights[ground.index(380.0).unwrap()];
++        let untouched = ground.heights[ground.index(100.0).unwrap()];
++        assert!(trail < untouched - 3.0, "no trail: {trail} against {untouched}");
++        assert!(ground.packed[ground.index(380.0).unwrap()] > 5.0, "the trail isn't trodden down");
++        // What he trod packs down: some is gone, the rest only moved.
++        let after = area(&simulation);
++        assert!(after < before && after > before * 0.9, "snow went missing: {before} then {after}");
++    }
++
++    #[test]
++    fn he_comes_up_out_of_a_deep_hole_when_he_may_sink_less_again() {
++        let mut simulation = snowed(40.0);
++        let mut deep = clawd(400.0);
++        deep.give = 1.0;
++        deep.sink = 40.0;
++        simulation.set_visitor(Some(deep));
++        simulation.step(DT, AWAY);
++        let buried = simulation.footing().unwrap();
++        assert!(buried.feet < 1.0 && buried.surface > 20.0, "he stayed on top: {buried:?}");
++        for _ in 0..90 {
++            simulation.step(DT, AWAY);
++        }
++        simulation.set_visitor(Some(clawd(400.0)));
++        simulation.step(DT, AWAY);
++        let out = simulation.footing().unwrap();
++        assert!(out.surface - out.feet <= 16.6, "still too deep: {out:?}");
++        assert!(out.feet > buried.feet + 4.0, "he didn't climb: {buried:?} then {out:?}");
++    }
++
++    #[test]
++    fn landing_opens_a_crater_whose_snow_comes_down_again() {
++        let mut simulation = snowed(30.0);
++        let before = area(&simulation);
++        simulation.visitor_land(V2::new(400.0, 0.0), 48.0, 1.0);
++        let ground = &simulation.layers[0];
++        assert!(ground.heights[ground.index(400.0).unwrap()] < 20.0, "no crater");
++        assert!(!simulation.air.grains.is_empty() && !simulation.air.motes.is_empty(), "nothing flew up");
++        for _ in 0..300 {
++            simulation.step(DT, AWAY);
++        }
++        assert!(simulation.air.grains.is_empty());
++        assert!((area(&simulation) - before).abs() / before < 0.01, "snow went missing");
++    }
++
++    #[test]
++    fn a_thrown_snowball_flies_lands_and_stays_snow() {
++        let mut simulation = snowed(10.0);
++        let before = area(&simulation);
++        simulation.visitor_throw(V2::new(100.0, 40.0), V2::new(500.0, 600.0), 8.0);
++        let thrown = area(&simulation) - before;
++        let mut flying = 0;
++        for _ in 0..240 {
++            simulation.step(DT, AWAY);
++            flying += usize::from(simulation.air.grains.iter().any(|grain| grain.lump > 0.0));
++        }
++        assert!(flying > 20, "it never flew");
++        let ground = &simulation.layers[0];
++        let far: f32 = (ground.index(260.0).unwrap()..ground.index(600.0).unwrap()).map(|i| ground.heights[i] - 10.0).sum();
++        assert!(far > 1.0, "it didn't come down out there");
++        assert!((area(&simulation) - before - thrown).abs() < 1.0, "a snowball's snow went missing");
++    }
++
++    #[test]
++    fn a_snowball_at_the_screen_bursts_on_the_glass() {
++        let mut simulation = snowed(0.0);
++        simulation.visitor_throw_at_screen(V2::new(100.0, 40.0), V2::new(400.0, 300.0), 0.5, 8.0);
++        assert_eq!(simulation.sprite_count(), 1);
++        for _ in 0..40 {
++            simulation.step(DT, AWAY);
++        }
++        assert!(simulation.sprite_count() > 50, "no burst: {}", simulation.sprite_count());
++    }
++
++    #[test]
++    fn he_finds_the_ground_or_a_window_under_him_and_nothing_in_the_air() {
++        let mut simulation = snowed(12.0);
++        let mut aloft = clawd(400.0);
++        aloft.position.y = 200.0;
++        simulation.set_visitor(Some(aloft));
++        simulation.step(DT, AWAY);
++        assert!(!simulation.footing().unwrap().on_snow);
++        simulation.set_visitor(None);
++        assert!(simulation.footing().is_none());
++    }
++
++    #[test]
++    fn pressing_down_and_scooping_up_keep_or_take_the_snow() {
++        let mut simulation = snowed(20.0);
++        let before = area(&simulation);
++        simulation.visitor_press(V2::new(300.0, 0.0), 60.0, 10.0);
++        let pressed = area(&simulation);
++        assert!(pressed < before && pressed > before - 300.0, "pressed {before} into {pressed}");
++        let ground = &simulation.layers[0];
++        assert!(ground.heights[ground.index(300.0).unwrap()] < 11.0);
++        let taken = simulation.visitor_scoop(V2::new(500.0, 0.0), 60.0);
++        assert!((taken - 60.0).abs() < 0.5, "scooped {taken}");
++        let kicked = simulation.visitor_kick(V2::new(600.0, 0.0), V2::new(-100.0, 200.0), 30.0);
++        assert!(kicked > 29.0 && !simulation.air.grains.is_empty());
++    }
++}
 diff --git a/linux/src/hyprland.rs b/linux/src/hyprland.rs
 index 2c2eea2..2354b5f 100644
 --- a/linux/src/hyprland.rs
@@ -419,13 +1116,14 @@ index 8a50d25..f22fbd2 100644
  
 diff --git a/linux/src/serpantinum.rs b/linux/src/serpantinum.rs
 new file mode 100644
-index 0000000..239d241
+index 0000000..472305c
 --- /dev/null
 +++ b/linux/src/serpantinum.rs
-@@ -0,0 +1,160 @@
-+//! Solid parts of Serpantinum layer surfaces, in logical pixels relative to their output.
+@@ -0,0 +1,263 @@
++//! Solid parts of Serpantinum layer surfaces, in logical pixels relative to their output; and Clawd, the shell's pet,
++//! walking in the snow: where he is and what he does to it come in, how the snow lies under him goes back out.
 +use std::collections::BTreeMap;
-+use std::io::{self, BufRead};
++use std::io::{self, BufRead, Write};
 +use std::path::PathBuf;
 +use std::thread;
 +
@@ -448,20 +1146,103 @@ index 0000000..239d241
 +    radius: f32,
 +}
 +
++/// Where Clawd is, in logical pixels on the shared desktop: the middle of his feet and the level of what he stands
++/// on, how wide his feet are, whether he stands at all, how much of fresh snow gives way under him and how deep he
++/// may sink.
++#[derive(Clone, Debug, Deserialize, PartialEq)]
++pub struct Pose {
++    pub output: String,
++    pub x: f32,
++    pub y: f32,
++    pub w: f32,
++    pub grounded: bool,
++    pub give: f32,
++    pub sink: f32,
++}
++
++/// Something Clawd does to the snow at `x`, `y`, on the shared desktop, y down: `what` is throw (a snowball of
++/// `size` at `vx`, `vy`), screen (a snowball at the screen, bursting at `tx`, `ty` after `force` seconds), land
++/// (`force` hard, `w` wide), press (`force` deep, `w` wide), scoop (`force` of snow), kick (`force` of snow flung at
++/// `vx`, `vy`), shake (`force` of snow off him, `w` wide) or puff (powder, `force` hard).
++#[derive(Clone, Debug, Deserialize, PartialEq)]
++pub struct Act {
++    pub what: String,
++    pub output: String,
++    pub x: f32,
++    pub y: f32,
++    #[serde(default)]
++    pub w: f32,
++    #[serde(default)]
++    pub vx: f32,
++    #[serde(default)]
++    pub vy: f32,
++    #[serde(default)]
++    pub tx: f32,
++    #[serde(default)]
++    pub ty: f32,
++    #[serde(default)]
++    pub size: f32,
++    #[serde(default)]
++    pub force: f32,
++}
++
++#[derive(Debug, Deserialize, PartialEq)]
++#[serde(rename_all = "snake_case")]
++enum Line {
++    Clawd(Option<Pose>),
++    Act(Act),
++}
++
++/// What a line from the shell asks: its surfaces, as a list, or something of Clawd's, as an object.
++fn read(line: &str) -> Option<Command> {
++    if let Ok(surfaces) = serde_json::from_str(line) {
++        return Some(Command::ShellSurfaces(surfaces));
++    }
++    match serde_json::from_str(line).ok()? {
++        Line::Clawd(pose) => Some(Command::Clawd(pose)),
++        Line::Act(act) => Some(Command::ClawdAct(act)),
++    }
++}
++
++/// A line for the shell; it may have gone, which leaves nothing to tell.
++pub fn say(line: &str) {
++    let mut out = io::stdout().lock();
++    let _ = writeln!(out, "{line}");
++    let _ = out.flush();
++}
++
 +pub fn watch(commands: Sender<Command>) {
 +    if std::env::var_os("SERPANTINUM_SNOWHUSH_WALLPAPERS").is_none() {
 +        return;
 +    }
++    // Tells the shell this engine knows Clawd: an older one would take his lines for nothing.
++    say("SNOWHUSH_BRIDGE 2");
 +    let _ = thread::Builder::new().name("serpantinum surfaces".into()).spawn(move || {
 +        for line in io::stdin().lock().lines().map_while(Result::ok) {
-+            if let Ok(surfaces) = serde_json::from_str(&line)
-+                && commands.send(Command::ShellSurfaces(surfaces)).is_err()
++            if let Some(command) = read(&line)
++                && commands.send(command).is_err()
 +            {
 +                return;
 +            }
 +        }
 +        let _ = commands.send(Command::Quit);
 +    });
++}
++
++/// How the snow lies under Clawd, for the shell: in logical pixels up from what he stands on, the deepest drift along
++/// the ground on the shared desktop, how hard it snows, and the layer the snow is drawn in, over his or not.
++pub fn footing_line(output: &str, footing: &snowhush_core::simulation::Footing, drift_x: f64, snowing: f32, layer: &str) -> String {
++    let half = |value: f32| (value * 2.0).round() / 2.0;
++    format!(
++        "SNOWHUSH_CLAWD {{\"output\":{},\"snow\":{},\"surface\":{},\"feet\":{},\"drift\":[{},{}],\"snowing\":{},\"layer\":\"{layer}\"}}",
++        serde_json::to_string(output).unwrap_or_else(|_| "\"\"".into()),
++        footing.on_snow,
++        half(footing.surface),
++        half(footing.feet),
++        drift_x.round(),
++        half(footing.drift.y),
++        (snowing * 100.0).round() / 100.0,
++    )
 +}
 +
 +/// Which of the shell's surfaces snow settles on.
@@ -551,6 +1332,25 @@ index 0000000..239d241
 +    use super::*;
 +    use crate::source::Display;
 +    use crate::windows::{self, Area};
++    use snowhush_core::geometry::V2;
++
++    #[test]
++    fn reads_surfaces_and_clawd_from_the_same_lines() {
++        assert!(matches!(read("[]"), Some(Command::ShellSurfaces(surfaces)) if surfaces.is_empty()));
++        let pose = r#"{"clawd":{"output":"eDP-1","x":960,"y":1080,"w":48,"grounded":true,"give":0.6,"sink":16}}"#;
++        assert!(matches!(read(pose), Some(Command::Clawd(Some(pose))) if pose.x == 960.0 && pose.grounded));
++        assert!(matches!(read(r#"{"clawd":null}"#), Some(Command::Clawd(None))));
++        let throw = r#"{"act":{"what":"throw","output":"eDP-1","x":10,"y":20,"vx":300,"vy":-500,"size":8}}"#;
++        assert!(matches!(read(throw), Some(Command::ClawdAct(act)) if act.what == "throw" && act.force == 0.0 && act.vy == -500.0));
++        assert!(read(r#"{"weather":1}"#).is_none() && read("nonsense").is_none());
++    }
++
++    #[test]
++    fn tells_the_shell_how_the_snow_lies_under_clawd() {
++        let footing = snowhush_core::simulation::Footing { on_snow: true, surface: 23.7, feet: 14.2, drift: V2::new(300.0, 38.3) };
++        let line = footing_line("eDP-1", &footing, 1220.4, 0.5, "overlay");
++        assert_eq!(line, r#"SNOWHUSH_CLAWD {"output":"eDP-1","snow":true,"surface":23.5,"feet":14,"drift":[1220,38.5],"snowing":0.5,"layer":"overlay"}"#);
++    }
 +
 +    #[test]
 +    fn only_visible_shell_surface_bounds_are_used_and_accumulation_is_independent() {
@@ -584,14 +1384,32 @@ index 0000000..239d241
 +    }
 +}
 diff --git a/linux/src/snow.rs b/linux/src/snow.rs
-index af2a40c..5c8c761 100644
+index af2a40c..c61fbed 100644
 --- a/linux/src/snow.rs
 +++ b/linux/src/snow.rs
-@@ -36,18 +36,23 @@ use crate::log;
+@@ -14,7 +14,7 @@ use smithay_client_toolkit::output::{OutputHandler, OutputState};
+ use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
+ use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, PointerHandler};
+ use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
+-use smithay_client_toolkit::shell::wlr_layer::{LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure};
++use smithay_client_toolkit::shell::wlr_layer::{Layer, LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure};
+ use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
+ use wayland_client::globals::registry_queue_init;
+ use wayland_client::protocol::{wl_output, wl_seat, wl_surface};
+@@ -25,7 +25,7 @@ use snowhush_core::geometry::V2;
+ use snowhush_core::halloween::{Choice, Today};
+ use snowhush_core::modes::Picked;
+ use snowhush_core::new_year::{self, Holiday};
+-use snowhush_core::simulation::{Borrowed, Mapping, Mode, SnowSimulation, Stray, WindowId};
++use snowhush_core::simulation::{Borrowed, Mapping, Mode, SnowSimulation, Stray, Visitor, WindowId};
+ use snowhush_core::text::tr;
+ 
+ use crate::chores;
+@@ -36,18 +36,26 @@ use crate::log;
  use crate::picture::PictureSnow;
  use crate::prefs::Settings;
  use crate::render::{Ambient, Gpu};
-+use crate::serpantinum::{self, Surface};
++use crate::serpantinum::{self, Act, Pose, Surface};
  use crate::screen::{self, PowerBudget, Screen};
  use crate::source::{Demand, Report, Shared, Source};
  use crate::tray::Tray;
@@ -599,6 +1417,9 @@ index af2a40c..5c8c761 100644
  
  pub enum Command {
 +    ShellSurfaces(Vec<Surface>),
++    /// Where Serpantinum's Clawd is, or that he is gone; and something he does to the snow.
++    Clawd(Option<Pose>),
++    ClawdAct(Act),
      /// How much falls, 0 to 1.
      Intensity(f32),
      /// How opaque what falls is drawn, 0.1 to 1.
@@ -611,27 +1432,30 @@ index af2a40c..5c8c761 100644
      /// Accumulate's Wallpaper, and Deep Interaction: the snow lying in the wallpaper's picture, and the flakes falling
      /// into its depth.
      Wallpaper(bool),
-@@ -115,6 +120,9 @@ pub struct App {
+@@ -115,6 +123,11 @@ pub struct App {
      quit: bool,
      displays_changed_at: Option<Instant>,
      report: (u64, Option<Arc<Report>>),
 +    source_generation: u64,
 +    shell_surfaces: Vec<Surface>,
 +    shell_surfaces_changed: bool,
++    /// What the shell was last told of the snow under Clawd, and when.
++    footing_said: Option<(String, Instant)>,
      /// The display each window's snow belongs to, by name.
      owners: HashMap<WindowId, String>,
      budget: PowerBudget,
-@@ -216,6 +224,9 @@ pub fn run(link: Option<String>) -> Result<(), String> {
+@@ -216,6 +229,10 @@ pub fn run(link: Option<String>) -> Result<(), String> {
          quit: false,
          displays_changed_at: None,
          report: (0, None),
 +        source_generation: 0,
 +        shell_surfaces: Vec::new(),
 +        shell_surfaces_changed: false,
++        footing_said: None,
          owners: HashMap::new(),
          budget: PowerBudget::Full,
          light: daylight(),
-@@ -245,6 +256,7 @@ pub fn run(link: Option<String>) -> Result<(), String> {
+@@ -245,6 +262,7 @@ pub fn run(link: Option<String>) -> Result<(), String> {
  
          use ksni::blocking::TrayMethods;
          app.tray = Tray::new(settings, commands.clone()).assume_sni_available(true).spawn().inspect_err(|error| log!("tray: {error}")).ok();
@@ -639,7 +1463,7 @@ index af2a40c..5c8c761 100644
          watch_lock(&bus, commands);
  
          loop {
-@@ -311,6 +323,12 @@ fn watch_lock(bus: &Bus, commands: calloop::channel::Sender<Command>) {
+@@ -311,6 +329,14 @@ fn watch_lock(bus: &Bus, commands: calloop::channel::Sender<Command>) {
  impl App {
      fn command(&mut self, command: Command) {
          match command {
@@ -649,10 +1473,12 @@ index af2a40c..5c8c761 100644
 +                    self.shell_surfaces_changed = true;
 +                }
 +            }
++            Command::Clawd(pose) => self.place_clawd(pose),
++            Command::ClawdAct(act) => self.clawd_acts(act),
              Command::Quit => self.quit = true,
              Command::Intensity(intensity) => {
                  self.settings.intensity = (intensity * 100.0).round() as u32;
-@@ -334,11 +352,41 @@ impl App {
+@@ -334,11 +360,41 @@ impl App {
              }
              Command::Panel(on) => {
                  self.settings.panel = on;
@@ -696,7 +1522,7 @@ index af2a40c..5c8c761 100644
                  });
              }
              Command::Wallpaper(on) => {
-@@ -359,11 +407,7 @@ impl App {
+@@ -359,11 +415,7 @@ impl App {
                  self.settings.snow_on_windows = on;
                  let accumulates = self.settings.accumulates();
                  self.screens.iter_mut().for_each(|screen| screen.simulation.accumulates = accumulates);
@@ -709,7 +1535,7 @@ index af2a40c..5c8c761 100644
              }
              Command::BehindWindows(on) => {
                  self.settings.behind_windows = on;
-@@ -460,20 +504,33 @@ impl App {
+@@ -460,20 +512,33 @@ impl App {
          if self.locked {
              return Some(chores);
          }
@@ -751,7 +1577,7 @@ index af2a40c..5c8c761 100644
              self.place_screens();
              self.hand_over(now);
          }
-@@ -518,11 +575,13 @@ impl App {
+@@ -518,11 +583,13 @@ impl App {
          // The New Year's countdown and midnight by the clock, and how often rockets go up.
          let (celebration, rockets) = if self.new_year {
              let local = light::now();
@@ -767,7 +1593,88 @@ index af2a40c..5c8c761 100644
              screen.simulation.celebration = celebration;
              screen.simulation.fireworks_per_minute = rockets;
              // Shown over a full-screen app, the snow reaches the display's edges while the app has put the panels away,
-@@ -580,7 +639,7 @@ impl App {
+@@ -567,6 +634,7 @@ impl App {
+             self.screens.iter_mut().for_each(|screen| screen.simulation.set_snowfall_held(false));
+         }
+         self.pass_snow(now);
++        self.tell_footing(now);
+         if reshaped {
+             self.place_screens();
+         }
+@@ -575,12 +643,80 @@ impl App {
+         Ok(())
+     }
+ 
++    /// Clawd is on one display, at most: its snow learns where his feet are, the others forget him.
++    fn place_clawd(&mut self, pose: Option<Pose>) {
++        let now = Instant::now();
++        for screen in &mut self.screens {
++            let visitor = pose.as_ref().filter(|pose| pose.output == screen.name).map(|pose| Visitor {
++                position: screen.local(pose.x, pose.y),
++                width: pose.w.clamp(4.0, 400.0),
++                grounded: pose.grounded,
++                give: pose.give.clamp(0.0, 1.0),
++                sink: pose.sink.clamp(0.0, 200.0),
++            });
++            let was = screen.simulation.visitor();
++            screen.simulation.set_visitor(visitor);
++            if visitor.is_some() && was.is_none() {
++                screen.stir(now);
++            }
++        }
++        if pose.is_none() {
++            self.footing_said = None;
++        }
++    }
++
++    /// Something Clawd does to the snow, on the display he does it on.
++    fn clawd_acts(&mut self, act: Act) {
++        let Some(screen) = self.screens.iter_mut().find(|screen| screen.name == act.output) else { return };
++        let (at, to) = (screen.local(act.x, act.y), screen.local(act.tx, act.ty));
++        // The shell counts down the screen, the snow up it.
++        let velocity = V2::new(act.vx, -act.vy);
++        let simulation = &mut screen.simulation;
++        match act.what.as_str() {
++            "throw" => simulation.visitor_throw(at, velocity, act.size),
++            "screen" => simulation.visitor_throw_at_screen(at, to, act.force, act.size),
++            "land" => simulation.visitor_land(at, act.w, act.force),
++            "press" => simulation.visitor_press(at, act.w, act.force),
++            "scoop" => {
++                simulation.visitor_scoop(at, act.force);
++            }
++            "kick" => {
++                simulation.visitor_kick(at, velocity, act.force);
++            }
++            "shake" => simulation.visitor_shake(at, act.w, act.force),
++            "puff" => simulation.visitor_puff(at, act.w, act.force),
++            _ => return,
++        }
++        screen.wake(Instant::now());
++    }
++
++    /// Tells the shell how the snow lies under Clawd, when that changes, and now and then anyway.
++    fn tell_footing(&mut self, now: Instant) {
++        let Some(screen) = self.screens.iter().find(|screen| screen.simulation.visitor().is_some()) else { return };
++        let Some(footing) = screen.simulation.footing() else { return };
++        let layer = match screen::layer_for(self.settings.behind_windows, self.settings.over_full_screen) {
++            Layer::Overlay => "overlay",
++            Layer::Bottom | Layer::Background => "bottom",
++            _ => "top",
++        };
++        let drift_x = screen.area().x + f64::from(footing.drift.x);
++        let line = serpantinum::footing_line(&screen.name, &footing, drift_x, screen.simulation.snowing(), layer);
++        let due = match &self.footing_said {
++            Some((said, at)) => (said != &line && now - *at >= Duration::from_millis(30)) || now - *at >= Duration::from_secs(2),
++            None => true,
++        };
++        if due {
++            serpantinum::say(&line);
++            self.footing_said = Some((line, now));
++        }
++    }
++
+     /// Tells the compositor's sources what the snow needs: nothing while no display shows it, the windows now and then
+     /// while no snow shows, and the pointer while there is anything for it to part. The windows stay followed closely
      /// with snow on windows off too, since the same answers move the ground with the panels.
      fn tell_demand(&self) {
          let awake = self.screens.iter().any(|screen| !screen.stalled());
@@ -776,7 +1683,7 @@ index af2a40c..5c8c761 100644
          let windows = if !awake {
              Demand::Off
          } else if busy {
-@@ -648,13 +707,14 @@ impl App {
+@@ -648,13 +784,14 @@ impl App {
              let Some(info) = self.outputs.info(&output) else { continue };
              let (Some(name), Some(position), Some(size)) = (info.name.clone(), info.logical_position, info.logical_size) else { continue };
              let bounds = Area { x: position.0 as f64, y: position.1 as f64, w: size.0 as f64, h: size.1 as f64 };
@@ -792,7 +1699,7 @@ index af2a40c..5c8c761 100644
              log!("display {name}: {bounds:?}, scale {}, {refresh} Hz", info.scale_factor);
              let mut simulation = new_simulation(&bounds, &self.settings, self.budget);
              simulation.set_halloween(self.halloween);
-@@ -670,6 +730,9 @@ impl App {
+@@ -670,6 +807,9 @@ impl App {
              );
              screen.max_rate = self.settings.max_performance;
              screen.panel = self.settings.panel;
@@ -802,7 +1709,7 @@ index af2a40c..5c8c761 100644
              if self.settings.reads_wallpaper() {
                  let picture = PictureSnow::new((&self.compositor, &self.layer_shell, &self.qh), &output, &screen.name);
                  screen.picture = Some(picture);
-@@ -720,7 +783,7 @@ impl App {
+@@ -720,7 +860,7 @@ impl App {
      /// Gives each display about to draw the snow of windows reaching over it that another display keeps.
      fn lend(&mut self, report: &Report, snow_on_windows: bool, now: Instant) {
          for index in 0..self.screens.len() {
@@ -811,7 +1718,7 @@ index af2a40c..5c8c761 100644
                  continue;
              }
              let borrowed = if snow_on_windows { self.borrowed(index, report) } else { Vec::new() };
-@@ -792,8 +855,16 @@ impl App {
+@@ -792,8 +932,16 @@ impl App {
      fn place_screens(&mut self) {
          let Some(report) = self.report.1.clone() else { return };
          for screen in &mut self.screens {

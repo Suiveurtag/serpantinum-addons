@@ -6,8 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.8] - 2026-12-18
+
+Needs Serpantinum 2.7.4.
+
 ### Added
 - Clawd: eight ways to fly when you throw him: superhero, cannonball, cartwheel, panicked, delighted, swimming, lounging or tumbling, depending on the speed. He flattens against the screen edges, bounces when he is a ball, may panic at the top, and has five new landings.
+- Clawd: Christmas, from his card or the Christmas banner. He wears his Santa hat, works on festive things (his letter to Santa, the naughty list, an elf's workshop, presents to wrap, gingerbread to ice…), has Christmas fidgets, decorates a fir and builds a snowman.
+- Clawd plays in Snow Hush's snow: he walks on top of it, sinks into deep drifts, gets snow on his hat and shakes it off, throws snowballs at the cursor and at the screen, makes snow angels, dives head first into drifts and digs.
+
+### Changed
+- Christmas: the banner's “Clawd's Christmas hat” switch becomes “Christmas Clawd”, which turns on his whole Christmas.
+- Calendar: the clock chip scans a list sorted once per change and the day rollover is checked every 30 seconds, only while the calendar is on.
+
+### Known issues
+- On Serpantinum 2.7.4 the installer skips frozen screenshots and capture settings, the Claude mode option of Do Not Disturb, SVG button icons, smooth brightness and its keys, network connection feedback, and some Christmas and Snow Hush decorations.
 
 ## [2.2.7] - 2026-12-17
 
